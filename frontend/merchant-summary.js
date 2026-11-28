@@ -41,6 +41,9 @@ export function setupMerchantSummary({root,state,onProducts,onStore,onPublish,on
       ? merchantOrderLabel(store)
       : (labels[store.status]||'Loja indisponível');
     $('merchantSummaryStatus').dataset.state=store.status==='approved'&&store.is_open!==false?'visible':'restricted';
+    $('merchantSummaryPublished').querySelector('.mw-summary-task-label').textContent=store.status==='approved'
+      ? 'Produtos publicados'
+      : 'Produtos não visíveis devido à loja';
     const preparation=$('merchantPreparation');
     preparation.replaceChildren();
     preparation.hidden=!['draft','pending'].includes(store.status);

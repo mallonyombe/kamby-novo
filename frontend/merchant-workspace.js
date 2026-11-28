@@ -112,8 +112,10 @@ export function setupWorkspace({state,composer,onChanged,onStoreChanged,onTerms}
    paintFilterIcon(filterButton,active);
    $('merchantClearFilters').hidden=!active;
    const category = filterDialog.querySelector('[name="category"]');
+   const publishedLabel=state.store?.status==='approved'?'Publicados':'Não visíveis devido à loja';
+   filterDialog.querySelector('option[value="published"]').textContent=publishedLabel;
    const labels = [
-     {published:'Publicados',draft:'Rascunhos',archived:'Arquivados',blocked:'Com restrições'}[filters.status],
+     {published:publishedLabel,draft:'Rascunhos',archived:'Arquivados',blocked:'Com restrições'}[filters.status],
      filters.category && Array.from(category.options).find(option=>option.value===filters.category)?.textContent,
      filters.min && 'Desde '+money(Math.round(Number(filters.min)*100)),
      filters.max && 'Até '+money(Math.round(Number(filters.max)*100)),
@@ -169,7 +171,8 @@ export function setupWorkspace({state,composer,onChanged,onStoreChanged,onTerms}
      if(!prices.length)prices.push(promotionPriceAt(product,now));
      const price=Math.min(...prices);
      const details=el('span','mw-row-details');
-     const publication={published:'Publicado',draft:'Rascunho',archived:'Arquivado'}[product.status];
+     const published=state.store.status==='approved'?'Publicado':'Não visível aos clientes';
+     const publication={published,draft:'Rascunho',archived:'Arquivado'}[product.status];
      if(publication&&!blocked)details.append(el('span','mw-product-state',publication));
      if(blocked)details.append(el('span','mw-stock-alert','Restringido pela gestão'),el('span','mw-muted','Contacta a gestão para saber mais.'));
      meta.append(el('strong','mw-product-name',product.title),
@@ -215,7 +218,10 @@ export function setupWorkspace({state,composer,onChanged,onStoreChanged,onTerms}
    const menu=el('div','mw-context-menu');
    menu.setAttribute('role','menu');
    const entries=[['Duplicar como rascunho',()=>composer.open(product,true)]];
-   if(product.status==='published')entries.unshift(['Ocultar produto',()=>setPublication(product,'draft')]);
+   if(product.status==='published'){
+     const label=state.store.status==='approved'?'Ocultar produto':'Mover para rascunho';
+     entries.unshift([label,()=>setPublication(product,'draft')]);
+   }
    if(product.status==='published'&&state.store.status==='approved')entries.unshift(['Editar preço',()=>composer.open(product,false,'price')]);
    if(product.status!=='archived')entries.push(['Arquivar produto',()=>setPublication(product,'archived')]);
    if(product.status==='archived'){
@@ -305,10 +311,11 @@ export function setupWorkspace({state,composer,onChanged,onStoreChanged,onTerms}
  }
  async function setPublication(product,status){
    const archived=status==='archived',restoring=product.status==='archived';
-   const title=archived?'Arquivar produto?':restoring?'Repor como rascunho?':'Ocultar produto?';
+   const alreadyPrivate=state.store.status!=='approved';
+   const title=archived?'Arquivar produto?':restoring?'Repor como rascunho?':alreadyPrivate?'Mover para rascunho?':'Ocultar produto?';
    const detail=archived?'Deixa de aparecer na loja e fica disponível no filtro Arquivados.':
-     restoring?'Podes editar o produto antes de o publicar novamente.':'O produto passa a rascunho e deixa de aparecer na loja.';
-   if(!await confirmAction(title,detail,archived?'Arquivar':restoring?'Repor':'Ocultar'))return;
+     restoring||alreadyPrivate?'Podes editar o produto antes de o publicar novamente.':'O produto passa a rascunho e deixa de aparecer na loja.';
+   if(!await confirmAction(title,detail,archived?'Arquivar':restoring?'Repor':alreadyPrivate?'Mover':'Ocultar'))return;
    const {error}=await platform.rpc('kg_save_catalogue_product',{
      p_request_id:crypto.randomUUID(),p_store_id:product.store_id,p_product_id:product.id,
      p_expected_updated_at:product.updated_at,p_document:documentFrom(product,status)
@@ -321,7 +328,7 @@ export function setupWorkspace({state,composer,onChanged,onStoreChanged,onTerms}
    }
    await onChanged(product.id);
    await load();
-   feedback(archived?'Produto arquivado.':restoring?'Produto reposto nos rascunhos.':'Produto ocultado. Disponível nos rascunhos.','success');
+   feedback(archived?'Produto arquivado.':restoring?'Produto reposto nos rascunhos.':alreadyPrivate?'Produto movido para os rascunhos.':'Produto ocultado. Disponível nos rascunhos.','success');
  }
  async function openSummaryCatalogue(status){
    Object.assign(filters,{q:'',status,category:'',min:'',max:'',sort:'recent'});
@@ -454,7 +461,7 @@ export function setupWorkspace({state,composer,onChanged,onStoreChanged,onTerms}
      }
    }
  }
- async function load(){if(!state.store)return;const id=state.store.id;const {data,error}=await platform.from('kg_stores').select('*').eq('id',id).single();if(view.hidden||state.store?.id!==id)return;if(!error){state.store=data;onStoreChanged(data);}renderSidebarIdentity();summary.syncStatus();const unavailable=!canPrepareStore(state.store);$('btnOpenNewProductModal').disabled=unavailable;await Promise.all([loadSummary(),loadProducts(true,tab==='produtos'),loadCategories()]);if(tab==='loja'&&!storeDirty){renderStoreForm();renderProfile();}if(tab==='actividade')loadActivity();}
+ async function load(){if(!state.store)return;const id=state.store.id;const {data,error}=await platform.from('kg_stores').select('*').eq('id',id).single();if(view.hidden||state.store?.id!==id)return;if(!error){state.store=data;onStoreChanged(data);}renderSidebarIdentity();summary.syncStatus();renderFilters();const unavailable=!canPrepareStore(state.store);$('btnOpenNewProductModal').disabled=unavailable;await Promise.all([loadSummary(),loadProducts(true,tab==='produtos'),loadCategories()]);if(tab==='loja'&&!storeDirty){renderStoreForm();renderProfile();}if(tab==='actividade')loadActivity();}
  const form=$('merchantStoreForm');form.oninput=e=>{storeDirty=true;if(/^(day|open|close)-/.test(e.target.name||''))hoursDirty=true;notice($('merchantStoreSaveNotice'),'Alterações por guardar.');};
  function renderStoreForm(){const s=state.store;if(!s)return;hoursDirty=false;storeAssets={logo_path:s.logo_path||null,banner_path:s.banner_path||null};['name','description','whatsapp_e164','location','address','service_area'].forEach(key=>form.elements[key].value=s[key]||'');$('merchantPublicPreview').href='#loja/'+s.id;$('merchantPublicPreview').hidden=s.status!=='approved';const hours=$('merchantOpeningHours');hours.replaceChildren();['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'].forEach((day,index)=>{const value=s.opening_hours?.find(x=>x.day===index)||{closed:true,open:'08:00',close:'17:00'};const row=el('div','mw-hours');const label=el('label','mw-check');const check=el('input');check.type='checkbox';check.checked=!value.closed;check.name='day-'+index;label.append(check,document.createTextNode(day));const from=el('input'),to=el('input');from.type=to.type='time';from.name='open-'+index;to.name='close-'+index;from.value=value.open||'08:00';to.value=value.close||'17:00';from.setAttribute('aria-label','Abertura '+day);to.setAttribute('aria-label','Fecho '+day);from.disabled=to.disabled=value.closed||!canPrepareStore(s);check.onchange=()=>{from.disabled=to.disabled=!check.checked;storeDirty=true;hoursDirty=true;};row.append(label,from,el('span','','–'),to);hours.append(row);});form.querySelectorAll('input,textarea,button').forEach(n=>{if(!n.name?.startsWith('open-')&&!n.name?.startsWith('close-'))n.disabled=!canPrepareStore(s);});storeDirty=false;notice($('merchantStoreSaveNotice'),'');}
  const storeEditor=$('merchantStoreEditor');

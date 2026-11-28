@@ -84,6 +84,12 @@ document.querySelector('#run').onclick=async()=>{
     fill('#merchantSearch','Arroz');
     await until(()=>doc().querySelectorAll('.mw-product-row').length===1);
     check(find('.mw-product-name').textContent==='Arroz','pesquisa actua apenas no catálogo atribuído');
+    check(find('.mw-product-state').textContent==='Publicado','loja pública identifica produto publicado');
+    frame.style.width='1040px';
+    await pause(120);
+    const distance=find('.mw-product-row').getBoundingClientRect().top-find('#viewMerchant > header').getBoundingClientRect().bottom;
+    check(distance>=0&&distance<120,'resultado único começa perto do cabeçalho no computador');
+    frame.style.width='390px';
     click('.mw-product-entry');
     await until(()=>editor.open&&!find('#selectNewProdCat').disabled);
     check(find('#editorEnableVariants').checked&&doc().querySelectorAll('#editorVariants .editor-variant').length===3,'variantes existentes continuam activas com os respectivos preços');
@@ -95,6 +101,15 @@ document.querySelector('#run').onclick=async()=>{
     click('[data-destination="loja"]');
     check(find('#merchantStoreForm').elements.name.value==='Moheim Studio','perfil da loja conserva o formulário próprio');
     check(doc().querySelectorAll('.mw-hours').length===7,'formulário mantém horário semanal');
+    frame.src='/merchant-qa.html?qa=draft-ready#lojista/s1';
+    await until(()=>doc()?.location.search==='?qa=draft-ready'&&find('#kpiProductsCount')?.textContent==='2');
+    const publication=find('#merchantSummaryPublished');
+    check(publication.textContent.includes('Produtos não visíveis devido à loja'),'resumo distingue produtos de loja em preparação');
+    publication.click();
+    let productState;
+    await until(()=>productState=find('.mw-product-state'));
+    check(productState.textContent==='Não visível aos clientes','catálogo mostra a visibilidade efectiva');
+    check(find('#merchantAppliedFilters').textContent==='Não visíveis devido à loja','filtro mantém o estado de visibilidade');
     out.textContent+='\nCONCLUÍDO: '+report.length+' verificações.';
   }catch(error){out.textContent+='\nERRO: '+error.message;}
 };
