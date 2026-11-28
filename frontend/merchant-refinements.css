@@ -470,9 +470,6 @@
 #viewMerchant .mw-product-price,
 #viewMerchant .mw-events-table td {font-variant-numeric:tabular-nums;}
 #viewMerchant .mw-events-table :is(th,td):not(:first-child) {text-align:end;}
-@media (min-width:800px) {
-  #viewMerchant [data-active-tab="produtos"] .mw-content {margin-block:0;}
-}
 #viewMerchant .mw-list-meta {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;padding-block:8px;}
 #viewMerchant .mw-search-summary {
   display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--ui-secondary);font-size:.8125rem;

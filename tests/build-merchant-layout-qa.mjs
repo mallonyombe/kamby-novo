@@ -34,6 +34,19 @@ document.querySelector('#run').onclick=async()=>{
   try{
     await until(()=>find('#kpiProductsCount')?.textContent==='2');
     check(doc().querySelectorAll('.merchant-own-nav button').length===4,'quatro destinos próprios do lojista');
+    for(const width of [390,1040]){
+      frame.style.width=width+'px';
+      for(const [tab,label] of [['resumo','Resumo'],['actividade','Actividade'],['loja','Loja'],['produtos','Produtos']]){
+        click('[data-destination="'+tab+'"]');
+        const panel=find('[data-mw="'+tab+'"]');
+        await until(()=>!panel.hidden);
+        const workspace=find('#viewMerchant .merchant-workspace').getBoundingClientRect();
+        const content=find('#viewMerchant .mw-content').getBoundingClientRect();
+        check(Math.abs(content.top-workspace.top)<1,label+' começa no topo da área útil a '+width+' px');
+      }
+    }
+    frame.style.width='390px';
+    click('[data-destination="resumo"]');
     click('#merchantSummaryPublished');
     await until(()=>doc()?.querySelectorAll('.mw-product-row').length===2);
     check(find('#floatingNavbar').classList.contains('is-hidden'),'painel recolhe a navegação do comprador');

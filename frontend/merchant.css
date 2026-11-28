@@ -113,7 +113,7 @@ textarea.form-text-input { resize:vertical;min-height:94px; }
 #viewMerchant .pdp-top-bar { z-index:30; }
 #viewMerchant .pdp-top-title { font-size:17px; }
 .merchant-workspace { max-width:1200px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr);padding-bottom:calc(108px + var(--safe-bottom)); }
-.mw-content { min-width:0;padding:22px 18px 36px;max-width:840px;width:100%;margin:auto; }
+.mw-content { align-self:start;min-width:0;padding:22px 18px 36px;max-width:840px;width:100%;margin-inline:auto; }
 .mw-content svg,.mw-sidebar svg,.merchant-editor svg,.mw-filter-dialog svg { width:22px;height:22px;flex:none; }
 .mw-sidebar { display:contents; }
 .mw-brand,.mw-return { display:none; }
