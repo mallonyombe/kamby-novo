@@ -210,8 +210,8 @@ export function setupMerchant(hooks) {
     if(view.hidden||state.store?.id!==storeId)return;
     if(newPublication)await workspace.revealProduct(id);
     else {
-      await workspace.load();
-      if(quickEdit)return workspace.restoreQuickEditFocus(id);
+      const refreshed=await workspace.load();
+      if(quickEdit&&state.store?.id===storeId)return workspace.restoreQuickEditFocus(id,refreshed);
     }
   },onFeedback:copy=>showFeedback(copy)});
   const workspace=setupWorkspace({state,composer,onTerms:store=>openSellerSetup(store),onChanged:hooks.catalogueChanged,onStoreChanged:store=>{state.stores=state.stores.map(s=>s.id===store.id?store:s);storeState();renderProfile();}});

@@ -8,7 +8,7 @@ export function listIcon(name, label) {
  return button;
 }
 
-export function bindListSearch(trigger, panel, input) {
+export function bindListSearch(trigger, panel, input, {preserveQuery=false}={}) {
  trigger.setAttribute('aria-controls', panel.id);
  const setOpen = open => {
   panel.hidden = !open;
@@ -18,8 +18,10 @@ export function bindListSearch(trigger, panel, input) {
  trigger.setAttribute('aria-expanded', String(!panel.hidden));
  trigger.onclick = () => {
   if (panel.hidden) return setOpen(true);
-  input.value = '';
-  input.dispatchEvent(new Event('input', {bubbles:true}));
+  if (!preserveQuery) {
+   input.value = '';
+   input.dispatchEvent(new Event('input', {bubbles:true}));
+  }
   setOpen(false);
   trigger.focus();
  };

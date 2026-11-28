@@ -34,14 +34,25 @@ document.querySelector('#run').onclick=async()=>{
   try{
     await until(()=>find('#kpiProductsCount')?.textContent==='2');
     check(doc().querySelectorAll('.merchant-own-nav button').length===4,'quatro destinos próprios do lojista');
-    click('[data-destination="produtos"]');
+    click('#merchantSummaryPublished');
     await until(()=>doc()?.querySelectorAll('.mw-product-row').length===2);
     check(find('#floatingNavbar').classList.contains('is-hidden'),'painel recolhe a navegação do comprador');
     click('#merchantFilterButton');
     check(!find('.mw-filter-dialog select[name="available"]'),'catálogo sem filtro de stock');
-    click('.mw-filter-dialog header button');
+    click('.mw-filter-extra > summary');
+    fill('.mw-filter-dialog [name="min"]','200');
+    fill('.mw-filter-dialog [name="max"]','100');
+    find('.mw-filter-dialog[open] form').requestSubmit();
+    const maxPrice=find('.mw-filter-dialog [name="max"]');
+    check(maxPrice.getAttribute('aria-invalid')==='true'&&doc().activeElement===maxPrice,'intervalo inválido leva ao campo a corrigir');
+    click('.mw-filter-dialog[open] header button');
+    click('#merchantFilterButton');
+    check(find('#merchantFilterPriceError').hidden&&maxPrice.value==='','reabertura limpa a validação e restaura os filtros aplicados');
+    click('.mw-filter-dialog[open] header button');
 
-    find('[data-product-id="p1"] .mw-product-actions > button').dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1}));
+    let productOptions;
+    await until(()=>productOptions=find('[data-product-id="p1"] .mw-product-actions > button'));
+    productOptions.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1}));
     const menu=find('[data-product-id="p1"] .mw-context-menu');
     check(menu&&!menu.contains(doc().activeElement),'toque abre o menu sem mover o foco para a primeira opção');
     const editPrice=Array.from(menu.querySelectorAll('button')).find(button=>button.textContent==='Editar preço');
@@ -49,6 +60,15 @@ document.querySelector('#run').onclick=async()=>{
     const editor=find('#modalNewProduct');
     check(editor.open&&find('#modalNewProdTitle').textContent.includes('Preço'),'Editar preço abre o editor rápido');
     check(!find('.editor-stock-fields'),'editor rápido sem campos de stock');
+    check(frame.contentWindow.getComputedStyle(editor).animationName==='none','editor abre sem deslocamento');
+    Object.defineProperty(doc().defaultView.navigator,'onLine',{configurable:true,value:false});
+    try{
+      click('#btnSubmitNewProduct');
+      const offline=find('.editor-footer #newProductError');
+      check(!offline.hidden&&offline.textContent.includes('Sem ligação')&&!doc().documentElement.dataset.qaProduct,'falha sem ligação aparece no rodapé antes de enviar');
+    }finally{
+      delete doc().defaultView.navigator.onLine;
+    }
     const promotion='#editorPrices input[role="switch"]';
     check(!find(promotion).checked&&find('.editor-promo-fields').hidden,'preço abre com configuração da promoção recolhida');
     check(find(promotion).offsetWidth===42&&find(promotion).offsetHeight===24,'interruptor mantém 42 × 24 px');
@@ -74,27 +94,38 @@ document.querySelector('#run').onclick=async()=>{
     }
     frame.style.width='390px';
     click('#btnSubmitNewProduct');
+    check(find('.editor-footer #newProductProgress').textContent==='A guardar alterações…','edição de produto publicado mostra gravação no rodapé');
     await until(()=>!editor.open&&doc().documentElement.dataset.qaProduct);
     const saved=JSON.parse(doc().documentElement.dataset.qaProduct);
     check(saved.price_minor===10025&&saved.previous_price_minor===12500,'promoção enviada com os dois preços em cêntimos');
     check(saved.promotion_starts_at?.endsWith('22:00:00.000Z')&&saved.promotion_ends_at?.endsWith('22:00:00.000Z'),'intervalo por dias convertido da hora de Moçambique');
     await until(()=>find('[data-product-id="p1"] .mw-product-price')?.textContent.includes('125'));
     check(true,'catálogo conserva o preço normal antes do início');
+    await until(()=>doc().activeElement===find('[data-product-id="p1"] .mw-product-actions > button'));
+    check(!find('[data-product-id="p1"]').hidden,'foco regressa ao produto que continua no filtro');
 
+    click('[aria-controls="merchantSearchPanel"]');
     fill('#merchantSearch','Arroz');
     await until(()=>doc().querySelectorAll('.mw-product-row').length===1);
     check(find('.mw-product-name').textContent==='Arroz','pesquisa actua apenas no catálogo atribuído');
+    const searchField=find('#merchantSearch');
+    searchField.dispatchEvent(new (doc().defaultView.KeyboardEvent)('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+    check(find('#merchantSearchPanel').hidden&&searchField.value==='Arroz'&&find('#merchantSearchQuery').textContent==='Arroz','Esc recolhe a pesquisa e mantém o termo à vista');
     check(find('.mw-product-state').textContent==='Publicado','loja pública identifica produto publicado');
     frame.style.width='1040px';
     await pause(120);
     const distance=find('.mw-product-row').getBoundingClientRect().top-find('#viewMerchant > header').getBoundingClientRect().bottom;
-    check(distance>=0&&distance<120,'resultado único começa perto do cabeçalho no computador');
+    const summaryHeight=find('#merchantSearchSummary').getBoundingClientRect().height;
+    check(distance>=summaryHeight&&distance-summaryHeight<120,'resultado único começa perto dos controlos no computador');
     frame.style.width='390px';
     click('.mw-product-entry');
     await until(()=>editor.open&&!find('#selectNewProdCat').disabled);
     check(find('#editorEnableVariants').checked&&doc().querySelectorAll('#editorVariants .editor-variant').length===3,'variantes existentes continuam activas com os respectivos preços');
     check(!find('.editor-stock-fields'),'edição completa também omite stock');
     click('#btnCloseNewProductModal');
+    click('#merchantClearSearch');
+    await until(()=>doc().querySelectorAll('.mw-product-row').length===2);
+    check(searchField.value===''&&find('#merchantSearchSummary').hidden,'Limpar pesquisa repõe a lista explicitamente');
     click('[data-destination="actividade"]');
     await until(()=>find('.mw-activity-svg'));
     check(doc().querySelectorAll('.mw-series').length===2,'gráfico inclui visitas e cliques');
