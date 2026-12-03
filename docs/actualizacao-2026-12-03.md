@@ -15,14 +15,16 @@ Não alterado o controlador Google da entrega local nem as migrações históric
 - Frontend: 456 testes, zero falhas (inclui 9 novos cenários de recuperação).
 - SQL histórico: 45 PASS.
 - Reprodução limpa: 43 migrações e 8 verificações finais PASS, em PGlite.
-- Build fixture: sucesso; 11 verificações de distribuição PASS.
+- Build fixture e local: sucesso; 11 verificações de distribuição PASS, 10 verificações de isolamento, 8 auditorias SQL e validação das referências PASS.
 - Navegador real para IndexedDB: NOT_RUN; servidor de teste não acessível pelo navegador remoto.
-- Auth Google, SMTP, Storage HTTP e jornadas reais: ainda não verificados nesta revisão.
+- Configuração Google inspeccionada no Dashboard; login interactivo completo, SMTP, Storage HTTP e jornadas reais ainda não verificados nesta revisão.
 
 ## Infraestrutura observada
 
 Vercel: projecto kamby-novo, domínio kambymz.vercel.app; produção publicada no commit e5e99d3. Três variáveis Production presentes: KAMBY_EXPECTED_PROJECT_REF, KAMBY_SUPABASE_URL e KAMBY_SUPABASE_PUBLISHABLE_KEY (valores write-only, não lidos). A ligação Vercel não lista este projecto, mas o painel do navegador mostra-o.
 
-Supabase: a ligação falha por selecção de conta/link_id; navegador autenticado em conta ORBION sem o projecto Kamby. Acesso à Conta 2 solicitado. Não activar/desactivar Google ou hooks com base apenas no ZIP.
+Supabase Conta 2 verificado no navegador: projecto wbjhhkjriqeloiinvbii na organização Orbion, Healthy; Google e Email ENABLED, confirmação de email activa, sem hooks configurados. Existem utilizadores com provedor Google. A organização reporta Log Ingestion 2,18 / 1 GB no ciclo; DB 38 / 500 MB e 9 MAU. Health Advisor sem erros/avisos; Security Advisor 0 erros, 17 avisos (16 avisos sobre execução de funções SECURITY DEFINER e protecção de passwords comprometidas desactivada). Os avisos das funções exigem análise de autorização, não revogação indiscriminada. Não alterados provedores, hooks, grants, dados ou plano.
+
+O destino novo naveilvmcmywnvtvecbu devolve falta de acesso nesta conta. Aguardar decisão do titular sobre conservar Conta 2 ou concluir mudança para outra conta. A preview do commit f1ec028 falhou pelo guard de configuração sem variáveis Preview; produção não alterada. Confirmado que mudar o redeploy para Production atribuiria os domínios públicos, pelo que não foi executado antes de resolver o destino.
 
 Estado: revisão em validação, sem publicação de produção. A cadeia fresh não é autorização para aplicar migrações a uma base com dados. O novo manifesto deste checkout substitui o manifesto do ZIP apenas para esta revisão; o original mantém-se intacto na pasta da entrega recebida.
