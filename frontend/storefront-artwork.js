@@ -8,6 +8,17 @@ const referenceArtwork = {
     cover: 'store-mercearia-cover.jpg', avatar: 'store-mercearia-profile.jpg', coverPosition: '50% 50%', avatarPosition: '50% 50%'
   }
 };
+
+export function storeInitials(name) {
+  return String(name || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map(word => word.charAt(0).toLocaleUpperCase('pt'))
+    .join('') || 'K';
+}
+
 export function resolveStoreArtwork(store) {
   const reference = store.isTest ? referenceArtwork[store.id] : null;
   return {
@@ -15,6 +26,6 @@ export function resolveStoreArtwork(store) {
     avatar: store.logoUrl || (reference ? '/' + reference.avatar : ''),
     coverPosition: store.bannerUrl ? '50% 50%' : reference?.coverPosition || '50% 50%',
     avatarPosition: store.logoUrl ? '50% 50%' : reference?.avatarPosition || '50% 50%',
-    avatarFit: store.logoUrl ? 'contain' : 'cover'
+    avatarFit: 'cover'
   };
 }

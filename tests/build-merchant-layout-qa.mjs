@@ -5,7 +5,7 @@ writeFileSync('dist/merchant-layout-qa.html', String.raw`<!doctype html>
 <title>Kamby · Revisão do catálogo</title>
 <style>body{margin:18px;background:#ddd;font:13px system-ui}button{padding:10px}main{display:flex;gap:18px;align-items:start}iframe{width:390px;height:844px;border:0;flex:none}pre{max-width:650px;white-space:pre-wrap}</style>
 <button id="run">Verificar catálogo</button>
-<main><iframe title="Catálogo móvel" src="/merchant-qa.html#lojista/s1"></iframe><pre>Pronto</pre></main>
+<main><iframe title="Catálogo móvel" src="/merchant-qa.html?fixture=category-picker#lojista/s1"></iframe><pre>Pronto</pre></main>
 <script type="module">
 const frame=document.querySelector('iframe'),out=document.querySelector('pre');
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -36,7 +36,7 @@ document.querySelector('#run').onclick=async()=>{
     check(doc().querySelectorAll('.merchant-own-nav button').length===4,'quatro destinos próprios do lojista');
     for(const width of [390,1040]){
       frame.style.width=width+'px';
-      for(const [tab,label] of [['resumo','Resumo'],['actividade','Actividade'],['loja','Loja'],['produtos','Produtos']]){
+      for(const [tab,label] of [['resumo','Resumo'],['actividade','Atividade'],['loja','Loja'],['produtos','Produtos']]){
         click('[data-destination="'+tab+'"]');
         const panel=find('[data-mw="'+tab+'"]');
         await until(()=>!panel.hidden);
@@ -45,10 +45,62 @@ document.querySelector('#run').onclick=async()=>{
         check(Math.abs(content.top-workspace.top)<1,label+' começa no topo da área útil a '+width+' px');
       }
     }
+    const workspaceView=find('#viewMerchant');
+    const workspaceStyle=doc().defaultView.getComputedStyle(workspaceView);
+    const previousScroll=workspaceView.scrollTop;
+    workspaceView.scrollTop=workspaceView.scrollHeight;
+    check(workspaceStyle.scrollbarWidth==='none'&&workspaceStyle.overflowY==='auto'&&
+      (workspaceView.scrollHeight<=workspaceView.clientHeight||workspaceView.scrollTop>previousScroll),
+      'workspace continua rolável sem apresentar uma barra de rolagem visível');
+    workspaceView.scrollTop=previousScroll;
+    const createAction=find('#btnOpenNewProductModal');
+    const filterAction=find('#merchantFilterButton');
+    check(createAction.getAttribute('aria-label')==='Novo produto'&&createAction.textContent.trim()==='Novo produto'&&
+      doc().defaultView.getComputedStyle(createAction).position==='fixed',
+      'criação de produto flutua no catálogo com nome acessível');
+    check(filterAction.getAttribute('aria-label')==='Filtros do catálogo'&&filterAction.textContent.trim()==='Filtros',
+      'filtros reutilizam o padrão da loja pública com um rótulo claro');
+    click('[data-destination="loja"]');
+    check(Boolean(find('#merchantStoreLogo .mw-profile-placeholder svg'))&&!find('#merchantStoreLogo img:not([hidden])'),
+      'perfil da loja usa o símbolo de loja quando não tem fotografia');
+    click('#merchantManageCategories');
+    await until(()=>find('#merchantCategoryEditor')?.open&&find('#merchantCategoryOptions .mw-category-toggle'));
+    const categoryToggles=[...doc().querySelectorAll('#merchantCategoryOptions .mw-category-toggle')];
+    check(categoryToggles.length===2&&!find('#merchantCategorySearch')&&
+      [...doc().querySelectorAll('#merchantCategoryOptions .mw-category-name')].map(node=>node.textContent).join('|')==='Casa e jardim|Alimentação e bebidas',
+      'loja mostra uma lista curta e directa de categorias principais');
+    const categoryToggle=categoryToggles[0];
+    check(categoryToggle.getAttribute('role')==='switch'&&categoryToggle.getAttribute('aria-label')==='Vender Casa e jardim nesta loja','categoria usa interruptor acessível com âmbito da loja');
+    const initialActive=categoryToggle.getAttribute('aria-checked')==='true';
+    const categoryId=categoryToggle.dataset.categoryId;
+    const selectedCategoryToggle=()=>[...doc().querySelectorAll('#merchantCategoryOptions .mw-category-toggle')].find(toggle=>toggle.dataset.categoryId===categoryId);
+    const initialSelection=find('#merchantCategorySelectionStatus').textContent;
+    selectedCategoryToggle().click();
+    check(selectedCategoryToggle().getAttribute('aria-checked')===String(!initialActive),'interruptor alterna a categoria nesta loja');
+    check(find('#merchantCategorySelectionStatus').textContent!==initialSelection,'contador acompanha a seleção antes de guardar');
+    selectedCategoryToggle().click();
+    check(selectedCategoryToggle().getAttribute('aria-checked')===String(initialActive),'reverter a categoria repõe o estado do interruptor');
+    check(find('#merchantCategorySelectionStatus').textContent===initialSelection,'reverter o botão repõe a seleção original');
+    selectedCategoryToggle().click();
+    const otherCategoryId=categoryToggles[1].dataset.categoryId;
+    const otherCategoryToggle=()=>[...doc().querySelectorAll('#merchantCategoryOptions .mw-category-toggle')].find(toggle=>toggle.dataset.categoryId===otherCategoryId);
+    otherCategoryToggle().click();
+    click('#merchantSaveCategories');
+    await until(()=>!find('#merchantCategoryEditor').open&&doc().documentElement.dataset.qaCategorySave);
+    const savedCategories=JSON.parse(doc().documentElement.dataset.qaCategorySave);
+    const initialCount=Number(initialSelection.match(/\d+/)?.[0]||0);
+    check(savedCategories.p_store_id==='s1'&&savedCategories.p_expected_categories.length===initialCount&&savedCategories.p_categories.length===initialCount&&savedCategories.p_categories.includes(otherCategoryId),'guardar envia a selecção alterada para a loja sem remover a última categoria');
     frame.style.width='390px';
     click('[data-destination="resumo"]');
     click('#merchantSummaryPublished');
     await until(()=>doc()?.querySelectorAll('.mw-product-row').length===2);
+    check(find('#merchantProductsList').classList.contains('products-grid'),'catálogo do lojista reutiliza a grelha da loja pública');
+    await until(()=>find('#merchantProductsList .mw-product-row .product-img-wrap'));
+    const card=find('#merchantProductsList .mw-product-row');
+    check(card.classList.contains('product-card')&&card.querySelector('.product-img-wrap')&&card.querySelector('.product-card-title'),'artigos do lojista reutilizam a estrutura visual de produto público');
+    await until(()=>card.querySelector('.product-img-wrap img:not([hidden])'));
+    check(!card.querySelector('.product-img-placeholder'),'fotografia carregada substitui o ícone de exemplo');
+    check(doc().defaultView.getComputedStyle(find('#merchantProductsList')).gridTemplateColumns.split(' ').length===2,'grelha do catálogo mantém duas colunas no telemóvel');
     check(find('#floatingNavbar').classList.contains('is-hidden'),'painel recolhe a navegação do comprador');
     click('#merchantFilterButton');
     check(!find('.mw-filter-dialog select[name="available"]'),'catálogo sem filtro de stock');
@@ -65,9 +117,22 @@ document.querySelector('#run').onclick=async()=>{
 
     let productOptions;
     await until(()=>productOptions=find('[data-product-id="p1"] .mw-product-actions > button'));
+    frame.style.width='375px';
     productOptions.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1}));
     const menu=find('[data-product-id="p1"] .mw-context-menu');
     check(menu&&!menu.contains(doc().activeElement),'toque abre o menu sem mover o foco para a primeira opção');
+    const menuRect=menu.getBoundingClientRect();
+    const actionRect=productOptions.getBoundingClientRect();
+    const workspaceRect=find('#viewMerchant').getBoundingClientRect();
+    const navRect=find('#floatingNavbar').getBoundingClientRect();
+    const safeBottom=navRect.top>actionRect.bottom?Math.min(workspaceRect.bottom,navRect.top):workspaceRect.bottom;
+    check(menuRect.left>=15&&menuRect.right<=doc().documentElement.clientWidth-15,
+      'menu fica totalmente dentro do viewport a 375 px');
+    check(menuRect.top>=workspaceRect.top&&menuRect.bottom<=safeBottom+1,
+      'menu não fica cortado verticalmente no telemóvel');
+    const targetStyle=doc().defaultView.getComputedStyle(productOptions);
+    check(parseFloat(targetStyle.minWidth)>=44&&parseFloat(targetStyle.minHeight)>=44,
+      'ação do artigo mantém alvo tátil mínimo de 44 px');
     const editPrice=Array.from(menu.querySelectorAll('button')).find(button=>button.textContent==='Editar preço');
     editPrice.click();
     const editor=find('#modalNewProduct');
@@ -132,8 +197,31 @@ document.querySelector('#run').onclick=async()=>{
     check(distance>=summaryHeight&&distance-summaryHeight<120,'resultado único começa perto dos controlos no computador');
     frame.style.width='390px';
     click('.mw-product-entry');
-    await until(()=>editor.open&&!find('#selectNewProdCat').disabled);
-    check(find('#editorEnableVariants').checked&&doc().querySelectorAll('#editorVariants .editor-variant').length===3,'variantes existentes continuam activas com os respectivos preços');
+    await until(()=>editor.open&&!find('#editorCategoryTrigger').disabled);
+    click('#editorCategoryTrigger');
+    const categoryPicker=find('#editorCategoryPicker');
+    await until(()=>categoryPicker.open);
+    const pickerRect=categoryPicker.getBoundingClientRect();
+    check(pickerRect.left>=0&&pickerRect.right<=doc().documentElement.clientWidth&&
+      pickerRect.top>=0&&pickerRect.bottom<=doc().defaultView.innerHeight+1,
+      'selector próprio de categorias respeita os limites do ecrã móvel');
+    fill('#editorCategorySearch','alimentacao');
+    await until(()=>find('.editor-category-option'));
+    check(doc().querySelectorAll('.editor-category-option').length===1&&
+      find('.editor-category-option').textContent==='Alimentação e bebidas',
+      'pesquisa do selector ignora acentos e filtra as categorias da loja');
+    const chosenCategory=find('.editor-category-option');
+    chosenCategory.click();
+    check(find('#selectNewProdCat').value===chosenCategory.dataset.categoryId&&
+      find('#editorCategoryValue').textContent==='Alimentação e bebidas',
+      'seleccionar categoria actualiza o campo usado pelo editor');
+    click('#btnCloseNewProductModal');
+    await until(()=>find('.editor-exit-dialog[open]'));
+    click('.editor-exit-dialog button:last-child');
+    await until(()=>!editor.open);
+    click('.mw-product-entry');
+    await until(()=>editor.open&&!find('#editorCategoryTrigger').disabled);
+    check(find('#editorEnableVariants').checked&&doc().querySelectorAll('#editorVariants .editor-variant').length===3,'variantes existentes continuam ativas com os respectivos preços');
     check(!find('.editor-stock-fields'),'edição completa também omite stock');
     click('#btnCloseNewProductModal');
     click('#merchantClearSearch');

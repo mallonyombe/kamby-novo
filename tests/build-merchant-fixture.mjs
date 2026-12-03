@@ -8,7 +8,7 @@ const fixture = function () {
   const session={access_token:access,refresh_token:'qa-refresh',token_type:'bearer',expires_at:Math.floor(Date.now()/1000)+3600,expires_in:3600,user};
   const mode=new URLSearchParams(location.search).get('qa');
  let termsAccepted=mode!=='terms';
-  let signedIn=mode!=='guest';
+  let signedIn=!['guest','guest-legacy'].includes(mode);
   const memory=new Map();
   const storage={getItem:key=>memory.get(key)??null,setItem:(key,value)=>memory.set(key,String(value)),removeItem:key=>memory.delete(key),clear:()=>memory.clear(),key:index=>Array.from(memory.keys())[index]??null,get length(){return memory.size;}};
   Object.defineProperty(window,'localStorage',{value:storage});
@@ -21,7 +21,7 @@ const fixture = function () {
   if(mode==='draft-ready')own.status='draft';
   if(mode==='scheduled')own.opening_hours=[{day:0,closed:false,open:'08:00',close:'17:00'}];
   const other={...own,id:'s2',name:'Outra loja',slug:'outra-loja'};
-  const product=(id,title,store,price,status='published')=>({id,title,store_id:store.id,store,price_minor:price,stock_status:'available',status,unit_reference:'un',created_at:now(),updated_at:now(),description:'Artigo do catálogo.',category_id:title==='Arroz'?'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff':'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',image_url:location.origin+(title==='Arroz'?'/catalogue-arroz.jpg':'/catalogue-caneca.jpg'),images:[],variants:[]});
+  const product=(id,title,store,price,status='published')=>({id,title,store_id:store.id,store,price_minor:price,stock_status:'available',status,unit_reference:'un',created_at:now(),updated_at:now(),description:'Artigo do catálogo.',category_id:title==='Arroz'?'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff':'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',image_url:location.origin+(title==='Arroz'?'/catalogue-tenis.jpg':'/catalogue-jarro.jpg'),images:[],variants:[]});
   const products=[product('p1','Caneca azul',own,12500),product('p2','Arroz',own,15000),product('p3','Artigo de outra loja',other,50000)];
   products[1].variants=[['1 kg',8500],['5 kg',42000],['10 kg',82000]].map(([option_name,price_minor],i)=>({id:'v'+(i+1),sku:'qa-'+i,option_name,price_minor,in_stock:true,stock_quantity:0,updated_at:now()}));
   if(mode==='fade'){for(let i=0;i<18;i++)products.push({...products[i%2],id:'fade-'+i,title:i%2?'Arroz de grão longo':'Caneca de cerâmica'});}
@@ -32,7 +32,8 @@ const fixture = function () {
   let wrote=0;
   const uploads=new Map(),created=new Map();
   let uncertainReturned=false;
-  const categories=[{id:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',name:'Casa & Decoração'},{id:'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff',name:'Mercearia',variant_axis:'weight'}];
+  const categories=[{id:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',name:'Casa e jardim'},{id:'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff',name:'Alimentação e bebidas'}];
+  let selectedStoreCategories=[categories[0].id];
   const json=(value,status=200,extra={})=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json',...extra}});
   const baseFetch=window.fetch.bind(window);
   window.fetch=async(input,options={})=>{
@@ -47,13 +48,28 @@ const fixture = function () {
   termsAccepted=true;return new Response(null,{status:204});
  }
 if(path.endsWith('/rpc/kg_account_context'))return json({user_id:user.id,roles:['customer','merchant'],merchant_store_ids:mode==='unassigned'?[]:['s1'],admin_access:false,admin_mfa_required:false});
+    if(path==='/auth/v1/settings')return json({external:{google:true}});
+    if(path==='/rest/v1/kg_products'&&url.searchParams.get('select')==='moderation_status'&&mode==='guest-legacy')return json({code:'42703'},400);
     if(path==='/auth/v1/user') return signedIn?json(user):json({message:'No session'},401);
     if(path==='/auth/v1/token') {
       if(body.password!=='demo-password' && !body.refresh_token) return json({code:'invalid_credentials',msg:'Invalid credentials'},400);
       signedIn=true;return json(session);
     }
     if(path==='/auth/v1/logout') {if(url.searchParams.get('scope')!=='others')signedIn=false;return new Response(null,{status:204});}
-    if(path.endsWith('/kg_store_categories'))return json(mode==='no-categories'?[]:categories.map(category=>({category:{...category,is_active:true}})));
+    if(path.endsWith('/rpc/kg_set_store_categories')){
+      const expected=Array.isArray(body.p_expected_categories)?body.p_expected_categories.map(String).sort():[];
+      if(body.p_store_id!=='s1'||JSON.stringify(expected)!==JSON.stringify(selectedStoreCategories.slice().sort()))return json({code:'40001',message:'Concurrent category change'},409);
+      selectedStoreCategories=(Array.isArray(body.p_categories)?body.p_categories:[]).map(String).sort();
+      document.documentElement.dataset.qaCategorySave=JSON.stringify(body);
+      return json(selectedStoreCategories);
+    }
+    if(path.endsWith('/kg_store_categories')){
+      if(mode==='no-categories')return json([]);
+      const withCategory=url.searchParams.get('select')?.includes('category:kg_categories');
+      return json(selectedStoreCategories.map(category_id=>({
+        category_id,...(withCategory?{category:categories.find(category=>category.id===category_id)}:{})
+      })));
+    }
     if(path.endsWith('/kg_categories')) return json(mode==='no-categories'?[]:categories);
     if(path.endsWith('/rpc/kg_product_upload_context')) {
       if(!signedIn || body.p_store_id!=='s1' || mode==='unassigned') return json({code:'42501',message:'Denied'},403);
@@ -67,6 +83,11 @@ if(path.endsWith('/rpc/kg_account_context'))return json({user_id:user.id,roles:[
     if(path==='/storage/v1/object/kg-product-images' && options.method==='DELETE') {
       for(const key of body.prefixes || []) uploads.delete(key);return json([]);
     }
+    if(path==='/storage/v1/object/sign/kg-product-images' && options.method==='POST') {
+      return json((body.paths || []).map(key => uploads.has(key)
+        ? {path:key,signedURL:'/object/sign/kg-product-images/'+key.split('/').map(encodeURIComponent).join('/')+'?token=test',error:null}
+        : {path:key,signedURL:null,error:'Not found'}));
+    }
     if(path.startsWith('/storage/v1/object/sign/kg-product-images/')) {
       const key=decodeURIComponent(path.slice('/storage/v1/object/sign/kg-product-images/'.length));
       return uploads.has(key)?json({signedURL:'/object/sign/kg-product-images/'+key+'?token=test'}):json({message:'Not found'},404);
@@ -77,7 +98,7 @@ if(path.endsWith('/rpc/kg_account_context'))return json({user_id:user.id,roles:[
       if(!uploads.has(body.p_image_path)) return json({code:'22023',message:'Photo missing'},400);
       const article=product(body.p_product_id,body.p_title,own,body.p_price_minor);
       article.description=body.p_description;article.category=categories.find(c=>c.id===body.p_category_id);
-      article.image_url=location.origin+'/catalogue-caneca.jpg';
+      article.image_url=location.origin+'/catalogue-jarro.jpg';
       if(body.p_option_name) article.variants=[{id:crypto.randomUUID(),sku:'QA-'+body.p_product_id,option_name:body.p_option_name,price_minor:body.p_price_minor,in_stock:true,stock_quantity:0,updated_at:now()}];
       products.unshift(article);
       const result={id:article.id,status:'published'};created.set(article.id,result);
@@ -102,9 +123,23 @@ if(path.endsWith('/rpc/kg_account_context'))return json({user_id:user.id,roles:[
       if(mode==='activity-error')return json({message:'Activity unavailable'},503);
       if(mode==='activity-loading')return new Promise(()=>{});
       const period=Number(body.p_days);
-      return json({days:Array.from({length:period},(_,i)=>({
+      const days=Array.from({length:period},(_,i)=>({
         day:new Date(Date.UTC(2026,10,27-period+1+i)).toISOString().slice(0,10),
         views:mode==='activity-empty'?0:2,contacts:mode==='activity-empty'?0:1
+      }));
+      const productActivity=products.filter(p=>p.store_id==='s1'&&p.status==='published').map(p=>({
+        id:p.id,title:p.title,views:mode==='activity-empty'?0:3,contacts:mode==='activity-empty'?0:1
+      }));
+      return json({days,products:productActivity});
+    }
+    if(path.endsWith('/rpc/kg_merchant_product_activity')){
+      if(mode==='product-activity-error')return json({message:'Product activity unavailable'},503);
+      if(mode==='product-activity-loading')return new Promise(()=>{});
+      const period=Number(body.p_days);
+      return json({days:Array.from({length:period},(_,i)=>({
+        day:new Date(Date.UTC(2026,10,27-period+1+i)).toISOString().slice(0,10),
+        views:mode==='activity-empty'?0:(i===period-1?3:0),
+        contacts:mode==='activity-empty'?0:(i===period-1?1:0)
       }))});
     }
     if(path.endsWith('/rpc/kg_merchant_activity'))return json({days:Array.from({length:7},(_,i)=>({day:'2026-11-'+String(6+i).padStart(2,'0'),views:i*2,contacts:i})),recent:[],as_of:now()});

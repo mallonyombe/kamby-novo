@@ -1,7 +1,8 @@
-import {variantAxes,categorySearchKey} from './category-variants.js';
+import {openProductDraft,openProductSubmission} from './seller-draft.js';
+import {categorySearchKey} from './category-variants.js';
 import {canPrepareStore} from './merchant-domain.js';
 import {setButtonBusy,showSpinner} from "./loading.js";
-import { platform } from './platform.js';
+import { platform,catalogueConfig } from './platform.js';
 import { preparePhoto } from './prepare-photo.js';
 import { parsePriceMinor, validateProductPhoto } from './merchant-domain.js';
 import { promotionInstant,sellerPriceFields,visibleSellerPrice } from './seller-pricing.js';
@@ -9,17 +10,110 @@ import { el,icon,money,notice,imageUrl,showProductThumbnail } from './merchant-u
 
 export function setupProductComposer(hooks){
  const dialog=document.getElementById('modalNewProduct');dialog.className='merchant-editor';
- dialog.innerHTML=`<header class="pdp-top-bar editor-navigation"><div class="pdp-nav-content"><button type="button" id="btnCloseNewProductModal" class="pdp-back-btn" aria-label="Voltar ao catálogo">${icon('back')}</button><h2 class="pdp-top-title" id="modalNewProdTitle">Novo produto</h2></div></header><form id="formNewProduct" novalidate><div class="editor-scroll"><section data-step="1" hidden><h3>Fotografias</h3><p class="mw-muted">Até 10 fotografias · 5 MB por ficheiro</p><div class="editor-gallery-row"><div id="editorGallery" class="editor-gallery"></div><button type="button" id="btnChooseNewProdImg" class="mw-secondary" aria-label="Adicionar fotografias">${icon('plus')}<span>Adicionar</span></button></div><input type="file" id="inputNewProdImage" accept="image/jpeg,image/png,image/webp" multiple hidden></section><section data-step="0"><h3>Dados do produto</h3><label>Nome do produto<input id="inputNewProdTitle" maxlength="160" required autocomplete="off"></label><label id="editorCategoryFilter" hidden>Pesquisar categorias<input id="editorCategorySearch" type="search" autocomplete="off" aria-controls="selectNewProdCat"><span id="editorCategoryMatches" class="mw-muted" role="status"></span></label><label>Categoria<select id="selectNewProdCat" required><option value=""></option></select><span id="editorCategoriesPending"></span></label><button type="button" id="editorRetryCategories" class="mw-text" hidden>Tentar carregar categorias</button><button type="button" id="editorOpenDetails" class="editor-details-row" aria-haspopup="dialog" aria-controls="editorDetails"><span>Descrição e características</span><span id="editorDetailsValue" class="mw-muted"></span>${icon('next')}</button>
+ dialog.innerHTML=`<header class="pdp-top-bar editor-navigation"><div class="pdp-nav-content"><button type="button" id="btnCloseNewProductModal" class="pdp-back-btn" aria-label="Voltar ao catálogo">${icon('back')}</button><h2 class="pdp-top-title" id="modalNewProdTitle">Novo produto</h2></div></header><form id="formNewProduct" novalidate><div class="editor-scroll"><section data-step="1" hidden><h3>Fotografias</h3><p class="mw-muted">Até 10 fotografias · 5 MB por ficheiro</p><div class="editor-gallery-row"><div id="editorGallery" class="editor-gallery"></div><button type="button" id="btnChooseNewProdImg" class="mw-secondary" aria-label="Adicionar fotografias">${icon('plus')}<span>Adicionar</span></button></div><input type="file" id="inputNewProdImage" accept="image/jpeg,image/png,image/webp" multiple hidden></section><section data-step="0"><h3>Dados do produto</h3><label>Nome do produto<input id="inputNewProdTitle" maxlength="160" required autocomplete="off"></label><label>Categoria<select id="selectNewProdCat" required><option value="">Selecionar categoria…</option></select><span id="editorCategoriesPending"></span></label><button type="button" id="editorRetryCategories" class="mw-text" hidden>Tentar carregar categorias</button><button type="button" id="editorOpenDetails" class="editor-details-row" aria-haspopup="dialog" aria-controls="editorDetails"><span>Descrição e características</span><span id="editorDetailsValue" class="mw-muted"></span>${icon('next')}</button>
  <dialog id="editorDetails" class="mw-filter-dialog" aria-labelledby="editorDetailsTitle">
   <header><h2 id="editorDetailsTitle">Descrição e características</h2><button type="button" id="editorCloseDetails" class="mw-icon" aria-label="Fechar">${icon('close')}</button></header>
   <label>Descrição<textarea id="inputNewProdDesc" rows="2" maxlength="5000"></textarea></label>
   <label>Condição<select id="editorCondition"><option value="new">Novo</option><option value="used">Usado</option><option value="refurbished">Recondicionado</option></select></label>
   <label>Informações essenciais<textarea id="editorAttributes" rows="2" maxlength="1000"></textarea></label>
   <footer><button type="button" id="editorApplyDetails" class="mw-primary">Concluir</button></footer>
- </dialog></section><section data-step="3" hidden><h3 id="editorPriceHeading">Preço</h3><div id="editorPrices"></div></section><section data-step="2" hidden><label class="settings-switch editor-switch"><span>Variantes</span><input type="checkbox" id="editorEnableVariants" role="switch" aria-controls="editorVariantsBody"></label><p id="editorVariantsRemoved" class="mw-muted" hidden>As variantes serão retiradas ao guardar.</p><div id="editorVariantsBody" hidden><div id="editorVariantPresets" class="editor-presets"></div><div id="editorVariants"></div><button type="button" id="editorAddVariant" class="mw-secondary">${icon('plus')}Adicionar opção</button></div></section><section data-step="4" hidden><h3 tabindex="-1" id="editorReviewHeading">Pré-visualização</h3><div id="editorReview" class="editor-review"></div></section></div><footer class="pdp-sticky-bar editor-footer"><p id="newProductError" class="field-error" role="alert" hidden></p><p id="newProductProgress" class="merchant-feedback" role="status" aria-live="polite" hidden></p><div class="pdp-sticky-inner"><button type="button" id="editorSaveDraft" class="mw-secondary">Guardar rascunho</button><button type="submit" id="btnSubmitNewProduct" class="merchant-primary-button">Continuar</button></div></footer></form>`;
- const q=id=>dialog.querySelector('#'+id);let model=null,reviewing=false,quickEdit=false,dirty=false,busy=false,uncertain=null,urls=[],storeId='',photoRequest=0;
+ </dialog></section><section data-step="3" hidden><h3 id="editorPriceHeading">Preço</h3><div id="editorPrices"></div></section><section data-step="2" hidden><label class="settings-switch editor-switch"><span>Variantes</span><input type="checkbox" id="editorEnableVariants" role="switch" aria-controls="editorVariantsBody"></label><p id="editorVariantsRemoved" class="mw-muted" hidden>As variantes serão retiradas ao guardar.</p><div id="editorVariantsBody" hidden><div id="editorVariants"></div><button type="button" id="editorAddVariant" class="mw-secondary">${icon('plus')}Adicionar opção</button></div></section><section data-step="4" hidden><h3 tabindex="-1" id="editorReviewHeading">Pré-visualização</h3><div id="editorReview" class="editor-review"></div></section></div><footer class="pdp-sticky-bar editor-footer"><p id="newProductError" class="field-error" role="alert" hidden></p><p id="newProductProgress" class="merchant-feedback" role="status" aria-live="polite" hidden></p><div class="pdp-sticky-inner"><button type="button" id="editorSaveDraft" class="mw-secondary">Guardar rascunho</button><button type="submit" id="btnSubmitNewProduct" class="merchant-primary-button">Continuar</button></div></footer></form>`;
+ const q=id=>dialog.querySelector('#'+id);let model=null,reviewing=false,quickEdit=false,dirty=false,busy=false,uncertain=null,urls=[],storeId='',photoRequest=0,editorVisit=0;
  const sections=[0,1,2,3,4].map(step=>dialog.querySelector('[data-step="'+step+'"]'));
  let categories=[];
+ const categorySelect=q('selectNewProdCat');
+ const categoryLabel=categorySelect.closest('label');
+ const categoryPending=q('editorCategoriesPending');
+ const categoryField=el('div','editor-category-field');
+ const categoryCaption=el('span','editor-category-label','Categoria');
+ categoryCaption.id='editorCategoryLabel';
+ const categoryTrigger=el('button','editor-category-trigger');
+ categoryTrigger.type='button';
+ categoryTrigger.id='editorCategoryTrigger';
+ categoryTrigger.setAttribute('aria-labelledby','editorCategoryLabel editorCategoryValue');
+ categoryTrigger.setAttribute('aria-haspopup','dialog');
+ categoryTrigger.setAttribute('aria-controls','editorCategoryPicker');
+ categoryTrigger.setAttribute('aria-expanded','false');
+ categoryTrigger.disabled=true;
+ const categoryValue=el('span','editor-category-value','Selecionar categoria…');
+ categoryValue.id='editorCategoryValue';
+ categoryTrigger.append(categoryValue);
+ categorySelect.hidden=true;
+ categorySelect.tabIndex=-1;
+ categorySelect.removeAttribute('required');
+ categorySelect.setAttribute('aria-hidden','true');
+ categoryLabel.replaceWith(categoryField);
+ categoryField.append(categoryCaption,categoryTrigger,categorySelect,categoryPending);
+
+ const categoryPicker=el('dialog','editor-category-picker');
+ categoryPicker.id='editorCategoryPicker';
+ categoryPicker.setAttribute('aria-labelledby','editorCategoryPickerTitle');
+ const categoryPickerShell=el('div','editor-category-picker-shell');
+ const categoryPickerHeader=el('header','editor-category-picker-header');
+ const categoryPickerTitle=el('h2','','Selecionar categoria');
+ categoryPickerTitle.id='editorCategoryPickerTitle';
+ const categoryPickerClose=el('button','editor-category-close');
+ categoryPickerClose.type='button';
+ categoryPickerClose.setAttribute('aria-label','Fechar categorias');
+ categoryPickerClose.innerHTML=icon('close');
+ categoryPickerHeader.append(categoryPickerTitle,categoryPickerClose);
+ const categorySearchLabel=el('label','editor-category-search');
+ categorySearchLabel.htmlFor='editorCategorySearch';
+ categorySearchLabel.append(el('span','','Pesquisar categorias'));
+ const categorySearch=el('input');
+ categorySearch.type='search';
+ categorySearch.id='editorCategorySearch';
+ categorySearch.placeholder='Pesquisar';
+ categorySearch.autocomplete='off';
+ categorySearchLabel.append(categorySearch);
+ const categoryOptions=el('div','editor-category-options');
+ categoryOptions.setAttribute('role','group');
+ categoryOptions.setAttribute('aria-label','Categorias atribuídas à loja');
+ const categoryEmpty=el('p','editor-category-empty mw-muted','Nenhuma categoria encontrada.');
+ categoryEmpty.hidden=true;
+ const categorySearchStatus=el('span','commerce-sr-only');
+ categorySearchStatus.setAttribute('role','status');
+ categorySearchStatus.setAttribute('aria-live','polite');
+ categoryPickerShell.append(categoryPickerHeader,categorySearchLabel,categoryOptions,categoryEmpty,categorySearchStatus);
+ categoryPicker.append(categoryPickerShell);
+ dialog.append(categoryPicker);
+ categoryTrigger.onclick=()=>{
+   if(categoryTrigger.disabled)return;
+   categorySearch.value='';
+   renderCategoryOptions();
+   categoryPicker.showModal();
+   categoryTrigger.setAttribute('aria-expanded','true');
+   categorySearch.focus({preventScroll:true});
+ };
+ categoryPickerClose.onclick=()=>categoryPicker.close();
+ categorySearch.addEventListener('input',renderCategoryOptions);
+ categoryPicker.addEventListener('close',()=>{
+   categoryTrigger.setAttribute('aria-expanded','false');
+   if(dialog.open&&!categoryTrigger.disabled)categoryTrigger.focus({preventScroll:true});
+ });
+ function renderCategoryOptions(){
+   const query=categorySearchKey(categorySearch.value.trim());
+   const matching=categories.filter(category=>!query||categorySearchKey(category.name).includes(query));
+   categoryOptions.replaceChildren(...matching.map(category=>{
+     const option=el('button','editor-category-option',category.name);
+     option.type='button';
+     option.dataset.categoryId=category.id;
+     option.setAttribute('aria-pressed',String(category.id===model?.category_id));
+     option.onclick=()=>{
+       categorySelect.value=category.id;
+       categorySelect.dispatchEvent(new Event('change',{bubbles:true}));
+       categoryPicker.close();
+     };
+     return option;
+   }));
+   categoryEmpty.hidden=matching.length>0;
+   categorySearchStatus.textContent=matching.length===1?'1 categoria encontrada.':matching.length+' categorias encontradas.';
+ }
+ function syncCategoryControl(){
+   const selected=categories.find(category=>category.id===categorySelect.value);
+   categoryValue.textContent=selected?.name||'Selecionar categoria…';
+   categoryTrigger.disabled=categorySelect.disabled||busy||Boolean(uncertain)||categories.length===0;
+ }
  let guided=false,stage=1,historyEntry=null,cleaningHistory=false,exitDialog=null;
  const directTitle=()=>quickEdit?'Preço e promoção':'Editar produto';
  const activeVariants=()=>model.variantsEnabled?model.variants:[];
@@ -41,12 +135,20 @@ export function setupProductComposer(hooks){
    if(dialog.open)detailsTrigger.focus({preventScroll:true});
  });
  const fail=copy=>notice(q('newProductError'),copy);
- function changed(){dirty=true;fail('');clearFieldProblem();}
+ function changed(){
+   dirty=true;fail('');clearFieldProblem();
+   const target=model;
+   if(target)target.editRevision=(target.editRevision||0)+1;
+   if(target?.localDraft&&!uncertain){
+     collectBasics();
+     void target.localDraft.save(target).catch(()=>{if(model===target&&dialog.open)fail('Não foi possível guardar o rascunho neste dispositivo. As alterações continuam no editor.');});
+   }
+ }
  dialog.querySelector('form').addEventListener('input',changed);dialog.querySelector('form').addEventListener('change',changed);
- function lock(value){busy=value;dialog.setAttribute('aria-busy',String(value));dialog.querySelectorAll('input,select,textarea,button').forEach(node=>node.disabled=value||Boolean(uncertain));if(uncertain)q('btnSubmitNewProduct').disabled=value;}
+ function lock(value){busy=value;dialog.setAttribute('aria-busy',String(value));dialog.querySelectorAll('input,select,textarea,button').forEach(node=>node.disabled=value||Boolean(uncertain));if(uncertain)q('btnSubmitNewProduct').disabled=value;syncCategoryControl();}
  function collectBasics(){if(!model)return;model.title=q('inputNewProdTitle').value.trim();model.description=q('inputNewProdDesc').value.trim();model.condition=q('editorCondition').value;model.attributes=q('editorAttributes').value.trim();}
- function showEditor(next=stage,{focus=false}={}){
-   if(busy||uncertain)return;
+ function showEditor(next=stage,{focus=false,resume=false}={}){
+   if(busy||(uncertain&&!resume))return;
    collectBasics();
    stage=next;
    reviewing=guided&&stage===3;
@@ -109,28 +211,22 @@ export function setupProductComposer(hooks){
    }
  }
  function paintCategories(){
-   const select=q('selectNewProdCat');
-   const query=categorySearchKey(q('editorCategorySearch').value);
-   const matches=categories.filter(category=>categorySearchKey(category.name).includes(query));
-   const choices=matches.slice(0,20);
-   const selected=categories.find(category=>category.id===model.category_id);
-   if(selected&&!choices.includes(selected))choices.unshift(selected);
-   select.replaceChildren(new Option('Seleccionar categoria',''),...choices.map(category=>new Option(category.name,category.id)));
-   select.value=selected?.id||'';
-   q('editorCategoryMatches').textContent=matches.length>20?'A pesquisar entre '+categories.length+' categorias. Escreve um nome para reduzir a lista.':query&&!matches.length?'Nenhuma categoria encontrada.':'';
+  const select=categorySelect;
+   select.replaceChildren(new Option('Selecionar categoria…',''),...categories.map(category=>new Option(category.name,category.id)));
+   select.value=categories.some(category=>category.id===model.category_id)?model.category_id:'';
+  syncCategoryControl();
  }
- q('editorCategorySearch').oninput=event=>{event.stopPropagation();paintCategories();};
- q('editorCategorySearch').onchange=event=>event.stopPropagation();
- q('selectNewProdCat').onchange=event=>{
+ categorySelect.onchange=event=>{
    model.category_id=event.target.value;
-   renderVariantPresets();
+   syncCategoryControl();
  };
  async function loadCategories(){
    const expectedStore=storeId,expectedModel=model;
-   const select=q('selectNewProdCat');
+   const select=categorySelect;
    const pending=q('editorCategoriesPending');
    const retry=q('editorRetryCategories');
    select.disabled=true;
+   syncCategoryControl();
    select.replaceChildren(new Option('',''));
    showSpinner(pending);
    retry.hidden=true;
@@ -140,7 +236,8 @@ export function setupProductComposer(hooks){
      const pageSize=200;
      for(let offset=0;;offset+=pageSize){
        const {data,error}=await platform.from('kg_store_categories')
-         .select('category:kg_categories(id,name,is_active,variant_axis)').eq('store_id',expectedStore)
+         .select('category:kg_categories!inner(id,name,is_active)').eq('store_id',expectedStore)
+         .eq('category.is_active',true)
          .order('category_id').range(offset,offset+pageSize-1);
        if(expectedStore!==storeId||expectedModel!==model)return;
        if(error)throw error;
@@ -150,10 +247,8 @@ export function setupProductComposer(hooks){
      categories=assigned.map(row=>Array.isArray(row.category)?row.category[0]:row.category)
        .filter(category=>category?.is_active).sort((a,b)=>a.name.localeCompare(b.name,'pt'));
      if(categories.length===1&&!model.category_id)model.category_id=categories[0].id;
-     q('editorCategoryFilter').hidden=categories.length<=12;
      paintCategories();
-     renderVariantPresets();
-     if(!categories.length)fail('Esta loja não tem categorias atribuídas. Contacta a administração.');
+     if(!categories.length)fail('Escolhe pelo menos uma categoria nas definições da loja antes de criar produtos.');
    }catch{
      if(expectedStore!==storeId||expectedModel!==model)return;
      fail('Não foi possível carregar as categorias. Tenta novamente.');
@@ -162,6 +257,7 @@ export function setupProductComposer(hooks){
      if(expectedStore===storeId&&expectedModel===model){
        pending.replaceChildren();
        select.disabled=busy||Boolean(uncertain);
+       syncCategoryControl();
      }
    }
  }
@@ -170,8 +266,8 @@ export function setupProductComposer(hooks){
    return {id:crypto.randomUUID(),option_name:name,...sellerPriceFields({}),in_stock:true,quantity:'',imageKey:''};
  }
  async function open(product=null,duplicate=false,mode='edit'){
-  const store=hooks.getStore();if(!store||!canPrepareStore(store))return;if(dialog.open&&!await close())return;release();storeId=store.id;stage=1;uncertain=null;dirty=false;reviewing=false;quickEdit=mode==='price'||mode==='stock';guided=!quickEdit&&(!product||duplicate||product.status==='draft');dialog.classList.toggle('guided-editor',guided);
-  categories=[];q('editorCategoryFilter').hidden=true;q('editorCategorySearch').value='';q('editorCategoryMatches').textContent='';
+  const store=hooks.getStore();if(!store||!canPrepareStore(store))return;if(dialog.open&&!await close())return;release();const visit=++editorVisit;storeId=store.id;stage=1;uncertain=null;dirty=false;reviewing=false;quickEdit=mode==='price'||mode==='stock';guided=!quickEdit&&(!product||duplicate||product.status==='draft');dialog.classList.toggle('guided-editor',guided);
+  categories=[];
   model=product?structuredClone(product):{id:crypto.randomUUID(),title:'',category_id:'',description:'',condition:'new',attributes:'',price_minor:0,stock_status:'available',status:'draft',variants:[],images:[]};
   model.id=duplicate?crypto.randomUUID():model.id;model.updated_at=duplicate?null:model.updated_at;model.title=duplicate?model.title+' · cópia':model.title;model.status=duplicate?'draft':model.status;
   model.images=(model.images||[]).sort((a,b)=>a.sort_order-b.sort_order).map(x=>({key:crypto.randomUUID(),path:x.storage_path,preview:'',file:null}));
@@ -190,6 +286,39 @@ export function setupProductComposer(hooks){
    model.price=commonPrice?commonPrice.toFixed(2):'';
    for(const variant of model.variants)if(variant.price===model.price)variant.price='';
   }
+  let localDraftError=false;
+  if(!product&&!duplicate&&!quickEdit&&hooks.getDraftOwner?.()){
+    const owner=hooks.getDraftOwner();
+    const initial=model;
+    let draft;
+    try{draft=await openProductDraft(owner,store.id);}catch{localDraftError=true;}
+    if(visit!==editorVisit||model!==initial||hooks.getDraftOwner()!==owner||hooks.getStore()?.id!==store.id)return;
+    if(draft){
+      if(draft.model){
+        model={...initial,...draft.model};
+        model.images.forEach(photo=>{photo.preview=URL.createObjectURL(photo.file);urls.push(photo.preview);});
+        model.variants=model.variants.map(v=>({...sellerPriceFields({}),quantity:'',in_stock:true,imageKey:'',...v}));
+        dirty=true;
+      }
+      Object.defineProperty(model,'localDraft',{value:draft});
+    }
+  }
+  if(hooks.getDraftOwner?.()){
+    const owner=hooks.getDraftOwner(),initial=model;
+    let submission;
+    try{submission=await openProductSubmission(owner,store.id,catalogueConfig.supabaseUrl);}
+    catch{hooks.onFeedback('Não foi possível abrir o registo de gravações neste dispositivo. Tenta novamente.');return;}
+    if(visit!==editorVisit||model!==initial||hooks.getDraftOwner()!==owner||hooks.getStore()?.id!==store.id)return;
+    if(submission.pending){
+      if(product&&product.id!==submission.pending.receipt.productId){hooks.onFeedback('Há uma gravação por confirmar nesta loja. Abre Novo produto para a recuperar.');return;}
+      model={...submission.pending.model};if(initial.localDraft)Object.defineProperty(model,'localDraft',{value:initial.localDraft});uncertain=submission.pending.receipt;
+      quickEdit=false;guided=false;dirty=true;
+      dialog.classList.remove('price-editor','guided-editor');
+    }
+    Object.defineProperty(model,'submission',{value:submission});
+  }
+  Object.defineProperty(model,'editorOwner' ,{value:hooks.getDraftOwner?.()||null});
+  const openedModel=model;
   q('editorPriceHeading').textContent=model.title;
   q('editorPriceHeading').hidden=!quickEdit;
   dialog.classList.toggle('price-editor',quickEdit);
@@ -198,10 +327,14 @@ export function setupProductComposer(hooks){
   q('editorCondition').value=model.condition||'new';
   q('editorAttributes').value=model.attributes||'';
   refreshDetailsValue();
-  fail('');notice(q('newProductProgress'),'');lock(false);q('selectNewProdCat').value='';q('selectNewProdCat').disabled=true;renderGallery();renderVariants();showEditor(1);dialog.showModal();armEditorHistory();fitViewport();document.body.classList.add('merchant-editing');(quickEdit?q('editorPrices').querySelector('input:not([type=checkbox])'):q('btnCloseNewProductModal'))?.focus({preventScroll:true});if(quickEdit)return;await loadCategories();if(!model||!dialog.open||storeId!==store.id)return;
+  fail('');notice(q('newProductProgress'),'');lock(false);categorySelect.value='';categorySelect.disabled=true;syncCategoryControl();renderGallery();renderVariants();showEditor(1,{resume:true});dialog.showModal();armEditorHistory();fitViewport();document.body.classList.add('merchant-editing');(quickEdit?q('editorPrices').querySelector('input:not([type=checkbox])'):q('btnCloseNewProductModal'))?.focus({preventScroll:true});if(uncertain){lock(false);q('btnSubmitNewProduct').textContent='Verificar gravação';fail('Há uma gravação por confirmar. Verifica o resultado antes de continuar.');}else if(localDraftError)fail('Não foi possível recuperar rascunhos neste dispositivo.');if(quickEdit)return;await loadCategories();if(model!==openedModel||visit!==editorVisit||!dialog.open||storeId!==store.id)return;
   const generation=++photoRequest;
-  await Promise.all(model.images.map(async photo=>{photo.preview=await imageUrl(platform,photo.path);}));
-  if(generation===photoRequest&&dialog.open)renderGallery();
+  await Promise.all(openedModel.images.filter(photo=>photo.path).map(async photo=>{photo.preview=await imageUrl(platform,photo.path);}));
+  if(generation===photoRequest&&model===openedModel&&dialog.open){renderGallery();if(uncertain)lock(false);}
+ }
+ function releasePhoto(photo){
+   const index=urls.indexOf(photo?.preview);
+   if(index>=0){URL.revokeObjectURL(urls[index]);urls.splice(index,1);}
  }
  function release(){++photoRequest;urls.forEach(URL.revokeObjectURL);urls=[];}
  function armEditorHistory(){
@@ -237,17 +370,26 @@ export function setupProductComposer(hooks){
  }
 
  async function close(force=false){
-   if(!dialog.open)return true;
+   if(!dialog.open){if(force)++editorVisit;return true;}
    if(!force&&(busy||uncertain)){
      if(uncertain)fail('Confirma o resultado do pedido antes de sair.');
      return false;
    }
    if(!force&&dirty){
+     const target=model,revision=model.editRevision;
      const decision=await chooseExit();
+     if(!dialog.open||model!==target||model.editRevision!==revision||busy||uncertain)return false;
      if(decision==='draft'){void saveDraft();return false;}
      if(decision!=='discard')return false;
+     if(target.localDraft){
+       lock(true);
+       try{await target.localDraft.clear();}catch{if(model===target)fail('Não foi possível descartar o rascunho neste dispositivo.');return false;}
+       finally{if(model===target)lock(false);}
+       if(!dialog.open||model!==target||model.editRevision!==revision||busy||uncertain)return false;
+     }
    }
    exitDialog?.close();
+   if(categoryPicker.open)categoryPicker.close();
    if(details.open)details.close();
    dialog.close();
    if(historyEntry&&location.hash===historyEntry.hash&&history.state?.kambyEditor){
@@ -258,6 +400,9 @@ export function setupProductComposer(hooks){
    document.body.classList.remove('merchant-editing');
    release();
    model=null;uncertain=null;dirty=false;
+   setButtonBusy(q('editorSaveDraft'),false);
+   setButtonBusy(q('btnSubmitNewProduct'),false);
+   lock(false);
    clearFieldProblem();
    q('formNewProduct').reset();
    q('editorGallery').after(q('btnChooseNewProdImg'));
@@ -314,6 +459,7 @@ export function setupProductComposer(hooks){
      if(replaceKey){
        const index=target.images.findIndex(photo=>photo.key===replaceKey);
        if(index<0)return;
+       releasePhoto(target.images[index]);
        target.images.splice(index,1,prepared[0]);
      }else target.images.push(...prepared);
      changed();
@@ -330,7 +476,7 @@ export function setupProductComposer(hooks){
  function renderGallery(){const grid=q('editorGallery'), add=q('btnChooseNewProdImg');grid.replaceChildren();
  model.images.forEach((photo,index)=>{const card=el('div','editor-photo');const img=el('img');img.alt='Fotografia '+(index+1);if(photo.preview)img.src=photo.preview;const up=el('button','','←'),down=el('button','','→'),remove=el('button','editor-photo-remove'),replace=el('button','','Trocar');for(const [button,glyph,label] of [[up,'back','Mover para antes'],[down,'next','Mover para depois'],[replace,'image','Trocar fotografia'],[remove,'trash','Remover fotografia']]){
  button.type='button';button.innerHTML=icon(glyph);button.setAttribute('aria-label',label+' '+(index+1));
- }up.setAttribute('aria-label','Mover fotografia '+(index+1)+' para antes');down.setAttribute('aria-label','Mover fotografia '+(index+1)+' para depois');up.disabled=index===0;down.disabled=index===model.images.length-1;function move(delta){[model.images[index],model.images[index+delta]]=[model.images[index+delta],model.images[index]];changed();renderGallery();}up.onclick=()=>move(-1);down.onclick=()=>move(1);remove.onclick=()=>{model.images.splice(index,1);model.variants.forEach(v=>{if(v.imageKey===photo.key)v.imageKey='';});changed();renderGallery();
+ }up.setAttribute('aria-label','Mover fotografia '+(index+1)+' para antes');down.setAttribute('aria-label','Mover fotografia '+(index+1)+' para depois');up.disabled=index===0;down.disabled=index===model.images.length-1;function move(delta){[model.images[index],model.images[index+delta]]=[model.images[index+delta],model.images[index]];changed();renderGallery();renderVariants();}up.onclick=()=>move(-1);down.onclick=()=>move(1);remove.onclick=()=>{releasePhoto(photo);model.images.splice(index,1);model.variants.forEach(v=>{if(v.imageKey===photo.key)v.imageKey='';});changed();renderGallery();renderVariants();
  const next=grid.querySelectorAll('.editor-photo')[Math.min(index,model.images.length-1)]?.querySelector('.editor-photo-remove');
  (next||q('btnChooseNewProdImg')).focus({preventScroll:true});
  };replace.onclick=()=>{const input=el('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';input.onchange=()=>addPhotos([...input.files],photo.key);input.click();};const trigger=el('button','editor-photo-trigger');
@@ -386,31 +532,12 @@ export function setupProductComposer(hooks){
 
  if(!model.images.length){
  const current=el('img','editor-existing-photo');
- current.alt='Fotografia actual do produto';
+ current.alt='Fotografia atual do produto';
  if(model.image_url){grid.append(current);showProductThumbnail(platform,model,current);}
 
  }
  add.hidden=model.images.length>=10;
 }
- function renderVariantPresets(){
-   const presets=q('editorVariantPresets');
-   presets.replaceChildren();
-   const axis=variantAxes[categories.find(category=>category.id===model.category_id)?.variant_axis];
-   if(!axis)return;
-   const selected=new Set(model.variants.map(variant=>categorySearchKey(variant.option_name)));
-   for(const value of axis.examples){
-     if(selected.has(categorySearchKey(value)))continue;
-     const add=el('button','mw-secondary',value);
-     add.type='button';
-     add.onclick=()=>{
-       const position=Array.from(presets.children).indexOf(add);
-       if(!addVariant(value))return;
-       const next=presets.children[Math.min(position,presets.children.length-1)]||q('editorAddVariant');
-       next.focus({preventScroll:true});
-     };
-     presets.append(add);
-   }
- }
  function renderVariants(){
    q('editorEnableVariants').checked=model.variantsEnabled;
    q('editorVariantsBody').hidden=!model.variantsEnabled;
@@ -429,9 +556,18 @@ export function setupProductComposer(hooks){
      input.oninput=()=>{
        variant.option_name=input.value;
        heading.firstChild.textContent=input.value.trim()||'Nova variante';
-       renderVariantPresets();
      };
      name.append(input);
+     const photoLabel=el('label','','Fotografia da opção');
+     const photoSelect=el('select');
+     photoSelect.append(new Option('Sem fotografia específica',''));
+     model.images.forEach((photo,photoIndex)=>photoSelect.append(
+       new Option('Fotografia '+(photoIndex+1),photo.key)
+     ));
+     photoSelect.value=variant.imageKey||'';
+     photoSelect.disabled=!model.images.length;
+     photoSelect.onchange=()=>{variant.imageKey=photoSelect.value;};
+     photoLabel.append(photoSelect);
      const remove=el('button','mw-secondary editor-remove-option','Retirar opção');
      remove.type='button';
      remove.onclick=()=>{
@@ -440,10 +576,9 @@ export function setupProductComposer(hooks){
        renderVariants();
        (list.children[Math.min(index,list.children.length-1)]?.querySelector('summary')||q('editorAddVariant')).focus();
      };
-     row.append(heading,name,remove);
+     row.append(heading,name,photoLabel,remove);
      list.append(row);
    });
-   renderVariantPresets();
    renderPrices();
  }
  function addVariant(name=''){
@@ -670,10 +805,9 @@ export function setupProductComposer(hooks){
  function validateIdentity(){
    collectBasics();
    const name=q('inputNewProdTitle');
-   const category=q('selectNewProdCat');
    if(model.title.length<2)throw fieldProblem('Indica um nome com pelo menos 2 caracteres.',name);
    if(!model.category_id||(!quickEdit&&!categories.some(item=>item.id===model.category_id))){
-     throw fieldProblem('Selecciona uma categoria atribuída à loja.',category.disabled?null:category);
+     throw fieldProblem('Seleciona uma categoria atribuída à loja.',categoryTrigger.disabled?null:categoryTrigger);
    }
  }
 
@@ -736,7 +870,7 @@ export function setupProductComposer(hooks){
      condition:model.condition,attributes:model.attributes,status,...price,images:model.images.map(photo=>photo.path),variants};
  }
  function saveAccessMessage(message){
-   if(message==='A gestão precisa de activar a loja antes da publicação'){
+   if(message==='A gestão precisa de ativar a loja antes da publicação'){
      return 'A loja precisa de ser aprovada para publicares este produto. As alterações continuam no editor.';
    }
    if(message==='Produto bloqueado pela administração'){
@@ -745,16 +879,93 @@ export function setupProductComposer(hooks){
    return 'Não foi possível guardar. Confirma se ainda tens acesso à loja. As alterações continuam no editor.';
  }
 
- async function save(status){if(busy||!model)return;if(!navigator.onLine){fail('Sem ligação. As alterações continuam neste formulário. Liga-te e tenta novamente.');return;}let document;try{document=uncertain?.document||documentData(status);}catch(e){reportProblem(e);return;}lock(true);fail('');setButtonBusy(q(status==='draft'&&!q('editorSaveDraft').hidden?'editorSaveDraft':'btnSubmitNewProduct'),true);let accepted=false;const wasPublished=model.status==='published';
-  try{if(!uncertain){for(let i=0;i<model.images.length;i++){const photo=model.images[i];if(photo.path)continue;notice(q('newProductProgress'),'A enviar fotografia '+(i+1)+' de '+model.images.length+'…');const extension=validateProductPhoto(photo.file);const {data:auth,error:authError}=await platform.auth.getUser();if(authError||!auth.user)throw authError||Error('Sessão expirada.');const path=auth.user.id+'/'+storeId+'/'+model.id+'/'+crypto.randomUUID()+'.'+extension;const {error}=await platform.storage.from('kg-product-images').upload(path,photo.file,{upsert:false,contentType:photo.file.type});if(error)throw fieldProblem('Não foi possível enviar a fotografia '+(i+1)+'. Tenta novamente.',q('btnChooseNewProdImg'));photo.path=path;}document=documentData(status);uncertain={request:crypto.randomUUID(),document,productId:model.id,expected:model.updated_at||null};}
-   const progress=uncertain.document.status==='published'&&!wasPublished?'A publicar…':'A guardar alterações…';
-   notice(q('newProductProgress'),progress);const {data,error}=await platform.rpc('kg_save_catalogue_product',{p_request_id:uncertain.request,p_store_id:storeId,p_product_id:uncertain.productId,p_expected_updated_at:uncertain.expected,p_document:uncertain.document});if(error)throw error;accepted=true;model.updated_at=data.updated_at;model.status=data.status;dirty=false;uncertain=null;notice(q('newProductProgress'),'');const id=model.id,sid=storeId;const message=quickEdit?'Preço guardado.':data.status==='published'?(wasPublished?'Alterações guardadas.':'Produto publicado.'):data.status==='archived'?'Produto arquivado.':'Rascunho guardado.';await close(true);
-   let leftFilter=false;
-   try{leftFilter=await hooks.onPublished(id,sid,{newPublication:!quickEdit&&!wasPublished&&data.status==='published',quickEdit});}
-   finally{hooks.onFeedback(leftFilter?'Alterações guardadas. O produto saiu do filtro actual.':message);}
-  }catch(e){if(e.field){fail(e.message);notice(q('newProductProgress'),'');return;}const known=/^(22|23|40|42|P000)/.test(e.code||'');if(known)uncertain=null;fail(accepted?'O produto foi guardado. Actualiza o catálogo para consultar a versão actual.':e.code==='40001'?'Outro colaborador alterou este produto. Os teus dados continuam aqui; copia as alterações antes de reabrir a versão actual.':e.code==='42501'?saveAccessMessage(e.message):known?(e.message||'Confere os dados do artigo.'):'O envio foi interrompido. '+(uncertain?'Toca em «Verificar gravação» para confirmar o mesmo pedido.':'Os dados continuam aqui. Tenta guardar novamente.'));notice(q('newProductProgress'),'');}
-  finally{setButtonBusy(q('editorSaveDraft'),false);setButtonBusy(q('btnSubmitNewProduct'),false);lock(false);if(uncertain)q('btnSubmitNewProduct').textContent='Verificar gravação';}
+ async function save(status){
+   if(busy||!model)return;
+   if(!navigator.onLine){fail('Sem ligação. As alterações continuam neste formulário. Liga-te e tenta novamente.');return;}
+   const target=model,sid=storeId,visit=editorVisit,wasPublished=target.status==='published',wasQuickEdit=quickEdit;
+   const isCurrent=()=>dialog.open&&model===target&&storeId===sid&&editorVisit===visit&&(!hooks.getDraftOwner||hooks.getDraftOwner()===target.editorOwner);
+   const canAnnounce=()=>!dialog.open&&model===null&&editorVisit===visit&&hooks.getStore()?.id===sid&&(!hooks.getDraftOwner||hooks.getDraftOwner()===target.editorOwner);
+   const retrying=Boolean(uncertain);
+   let document;
+   try{document=uncertain?.document||documentData(status);}catch(e){reportProblem(e);return;}
+   lock(true);fail('');setButtonBusy(q(status==='draft'&&!q('editorSaveDraft').hidden?'editorSaveDraft':'btnSubmitNewProduct'),true);
+   try{
+     if(!uncertain){
+       for(let i=0;i<target.images.length;i++){
+         const photo=target.images[i];if(photo.path)continue;
+         notice(q('newProductProgress'),'A enviar fotografia '+(i+1)+' de '+target.images.length+'…');
+         const extension=validateProductPhoto(photo.file);
+         const {data:auth,error:authError}=await platform.auth.getUser();
+         if(!isCurrent())return;
+         if(authError||!auth.user)throw authError||Error('Sessão expirada.');
+         if(hooks.getDraftOwner&&auth.user.id!==target.editorOwner)throw fieldProblem('A sessão mudou. Volta a entrar antes de guardar.',q('btnSubmitNewProduct'));
+         const path=auth.user.id+'/'+sid+'/'+target.id+'/'+crypto.randomUUID()+'.'+extension;
+         const {error}=await platform.storage.from('kg-product-images').upload(path,photo.file,{upsert:false,contentType:photo.file.type});
+         if(!isCurrent())return;
+         if(error)throw fieldProblem('Não foi possível enviar a fotografia '+(i+1)+'. Tenta novamente.',q('btnChooseNewProdImg'));
+         photo.path=path;
+       }
+       document=documentData(status);
+       if(hooks.getDraftOwner){
+         const {data:auth,error:authError}=await platform.auth.getUser();
+         if(!isCurrent())return;
+         if(authError||!auth?.user||auth.user.id!==target.editorOwner){fail('Não foi possível confirmar a sessão. Volta a entrar antes de guardar.');notice(q('newProductProgress'),'');return;}
+       }
+       const receipt={request:crypto.randomUUID(),document,productId:target.id,expected:target.updated_at||null};
+       if(target.submission){await target.submission.save(receipt,target);if(!isCurrent())return;}
+       uncertain=receipt;
+       // Never restore an unsubmitted draft after a possibly committed RPC.
+       if(target.localDraft){
+         try{await target.localDraft?.clear();}
+         catch{if(isCurrent()){fail('Não foi possível confirmar o rascunho neste dispositivo. As alterações continuam no editor.');notice(q('newProductProgress'),'');}return;}
+       }
+       if(!isCurrent())return;
+
+     }
+     if(retrying&&hooks.getDraftOwner){
+       const {data:auth,error:authError}=await platform.auth.getUser();
+       if(!isCurrent())return;
+       if(authError||!auth?.user||auth.user.id!==target.editorOwner){fail('Não foi possível confirmar a sessão. Volta a entrar antes de guardar.');return;}
+     }
+     const progress=uncertain.document.status==='published'&&!wasPublished?'A publicar…':'A guardar alterações…';
+     notice(q('newProductProgress'),progress);
+     const {data,error}=await platform.rpc('kg_save_catalogue_product',{p_request_id:uncertain.request,p_store_id:sid,p_product_id:uncertain.productId,p_expected_updated_at:uncertain.expected,p_document:uncertain.document});
+     if(!isCurrent())return;
+     if(error)throw error;
+     // A missing or inconsistent receipt is not proof that the transaction failed.
+     if(!data||typeof data.updated_at!=='string'||!data.updated_at.trim()||data.status!==uncertain.document.status||(data.id!=null&&data.id!==uncertain.productId))throw Error('Resposta de gravação incompleta.');
+     if(target.submission){if(target.localDraft)await target.localDraft.clear();await target.submission.clear();if(!isCurrent())return;}
+     target.updated_at=data.updated_at;target.status=data.status;dirty=false;uncertain=null;notice(q('newProductProgress'),'');
+     const message=wasQuickEdit?'Preço guardado.':data.status==='published'?(wasPublished?'Alterações guardadas.':'Produto publicado.'):data.status==='archived'?'Produto arquivado.':'Rascunho guardado.';
+     await close(true);
+     // Depois da confirmação, a atualização do catálogo é uma operação separada.
+     if(!canAnnounce())return;
+     let leftFilter=false;
+     try{leftFilter=await hooks.onPublished(target.id,sid,{newPublication:!wasQuickEdit&&!wasPublished&&data.status==='published',quickEdit:wasQuickEdit});}
+     catch{if(canAnnounce())hooks.onFeedback(message+' Não foi possível atualizar o catálogo.');return;}
+     if(canAnnounce())hooks.onFeedback(leftFilter?'Alterações guardadas. O produto saiu do filtro atual.':message);
+   }catch(e){
+     if(!isCurrent())return;
+     if(e.field){fail(e.message);notice(q('newProductProgress'),'');return;}
+     const known=/^(22|23|40|42|P000)/.test(e.code||'');
+     // Permission/validation errors on a retry do not prove the earlier request
+     // failed: the server can reject access before looking up its receipt.
+     if(known&&!retrying){
+       if(target.submission){try{await target.submission.clear();}catch{fail('Não foi possível actualizar o registo da gravação. Verifica o pedido antes de continuar.');return;}}
+       uncertain=null;
+       // A confirmed server rejection can safely restore the unsubmitted local draft.
+       if(target.localDraft)void target.localDraft.save(target).catch(()=>{if(isCurrent())notice(q('newProductProgress'),'Não foi possível guardar o rascunho neste dispositivo.');});
+     }
+     fail(retrying&&uncertain?'Não foi possível confirmar o pedido anterior. Toca em «Verificar gravação» para tentar novamente.':e.code==='40001'?'Outro colaborador alterou este produto. Os teus dados continuam aqui; copia as alterações antes de reabrir a versão atual.':e.code==='42501'?saveAccessMessage(e.message):known?(e.message||'Confere os dados do artigo.'):'O envio foi interrompido. '+(uncertain?'Toca em «Verificar gravação» para confirmar o mesmo pedido.':'Os dados continuam aqui. Tenta guardar novamente.'));
+     notice(q('newProductProgress'),'');
+   }finally{
+     if(isCurrent()){
+       setButtonBusy(q('editorSaveDraft'),false);setButtonBusy(q('btnSubmitNewProduct'),false);lock(false);
+       if(uncertain)q('btnSubmitNewProduct').textContent='Verificar gravação';
+     }
+   }
  }
+
  function saveDraft(){
    if(!model||busy||uncertain)return;
    try{validateIdentity();}
@@ -794,5 +1005,5 @@ export function setupProductComposer(hooks){
  function fitViewport(){if(!dialog.open||!window.visualViewport)return;dialog.style.height=Math.round(window.visualViewport.height)+'px';dialog.style.top=Math.round(window.visualViewport.offsetTop)+'px';dialog.style.bottom='auto';}
  window.visualViewport?.addEventListener('resize',fitViewport);window.visualViewport?.addEventListener('scroll',fitViewport);window.addEventListener('resize',fitViewport);
  const beforeUnload=e=>{if(dialog.open&&dirty){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',beforeUnload);
- return{open,close,clear:()=>{close(true);storeId='';},isBusy:()=>busy,isOpen:()=>dialog.open,isDirty:()=>dirty};
+ return{open,close,clear:()=>{++editorVisit;close(true);storeId='';},isBusy:()=>busy,isOpen:()=>dialog.open,isDirty:()=>dirty};
 }

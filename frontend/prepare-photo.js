@@ -1,23 +1,72 @@
 // Re-encode identity photos without carrying over the source file's metadata.
-export async function preparePhoto(file, longestEdge) {
-  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+async function decodeWithImage(file, cause) {
+  const url = URL.createObjectURL(file);
   try {
-    if (bitmap.width * bitmap.height > 60000000) {
+    const image = new Image();
+    if (typeof image.decode === 'function') {
+      image.src = url;
+      await image.decode();
+    } else {
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = reject;
+        image.src = url;
+      });
+    }
+    return {
+      source: image,
+      width: image.naturalWidth,
+      height: image.naturalHeight,
+      release: () => URL.revokeObjectURL(url)
+    };
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw new Error('Não foi possível abrir a fotografia. Confirma que está em JPG, PNG ou WebP.', {
+      cause: cause || error
+    });
+  }
+}
+
+async function decodePhoto(file) {
+  if (typeof createImageBitmap !== 'function') return decodeWithImage(file);
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    return {
+      source: bitmap,
+      width: bitmap.width,
+      height: bitmap.height,
+      release: () => bitmap.close()
+    };
+  } catch (error) {
+    return decodeWithImage(file, error);
+  }
+}
+
+export async function preparePhoto(file, longestEdge) {
+  if (!Number.isFinite(longestEdge) || longestEdge < 1) {
+    throw new Error('A resolução de destino da fotografia é inválida.');
+  }
+  const decoded = await decodePhoto(file);
+  let canvas;
+  try {
+    if (!Number.isFinite(decoded.width) || !Number.isFinite(decoded.height) ||
+        decoded.width < 1 || decoded.height < 1 || decoded.width * decoded.height > 60000000) {
       throw new Error('A resolução da fotografia é demasiado alta.');
     }
-    const scale = Math.min(1, longestEdge / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const scale = Math.min(1, longestEdge / Math.max(decoded.width, decoded.height));
+    canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(decoded.width * scale));
+    canvas.height = Math.max(1, Math.round(decoded.height * scale));
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Não foi possível preparar a fotografia.');
     context.imageSmoothingQuality = 'high';
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    context.drawImage(decoded.source, 0, 0, canvas.width, canvas.height);
     const image = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.88));
     if (!image?.size) throw new Error('Não foi possível preparar a fotografia.');
     return image;
   } finally {
-    bitmap.close();
+    if (canvas) { canvas.width = 0; canvas.height = 0; }
+    decoded.release();
   }
 }
 

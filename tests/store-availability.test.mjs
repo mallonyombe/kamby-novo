@@ -39,5 +39,7 @@ test('general shop question stays available when closed and cannot embed an orde
  assert.ok(handler.includes('mais informações sobre os vossos produtos'));
  assert.doesNotMatch(handler,/requireStoreOpen|store\.isOpen|readCart|storeCartGroup|currentPDP|quantity|subtotal|itemLines/);
  assert.ok(html.includes('storefrontElements.whatsapp.disabled = !store.whatsapp;'));
- assert.ok(html.includes("storefrontElements.whatsapp.querySelector('span').textContent = 'Perguntar à loja'"));
+ assert.ok(html.includes("storefrontElements.whatsapp.querySelector('span').textContent = 'Contactar'"));
+ assert.ok(html.includes("storefrontElements.whatsapp.setAttribute('aria-label', 'Contactar a loja pelo WhatsApp')"));
+ assert.ok(html.includes('id="btnShareStorefront" type="button" aria-label="Partilhar loja" title="Partilhar loja"'));
 });

@@ -105,7 +105,7 @@ document.querySelector('#start').onclick=async e=>{
    q('#btnPdpAddToCart').click();
    check(q('#productActionSheet').open,'modal não abriu');
    const variant=id=>q('#actionVariant [data-variant-id="'+uid(id)+'"]');
-   check(variant(702).disabled,'opção esgotada seleccionável');
+   check(variant(702).disabled,'opção esgotada selecionável');
    variant(701).click();q('#btnPdpInc').click();
    check(q('#btnPdpInc').disabled && q('#pdpSubtotalVal').textContent.includes('780'),'limite ou subtotal incorrectos');
    app().catalogueQA.stockChanged=true;q('#actionConfirm').click();
@@ -162,7 +162,7 @@ document.querySelector('#start').onclick=async e=>{
    app().catalogueQA.closedStore=null;
    app().catalogueQA.priceChanged=true;
    q('#btnStoreCartWhatsApp').click();
-   await until(()=>q('#storeCartNotice').textContent.includes('preços foram actualizados') && !q('#btnStoreCartWhatsApp').disabled,'pedido não pediu revisão do preço');
+   await until(()=>q('#storeCartNotice').textContent.includes('preços foram atualizados') && !q('#btnStoreCartWhatsApp').disabled,'pedido não pediu revisão do preço');
    check(q('#storeCartTotal').textContent.includes('840') && !q('#testContactDialog').open,'subtotal não mudou ou abriu pedido sem revisão');
    q('#btnStoreCartWhatsApp').click();
    await until(()=>q('#testContactDialog').open,'pedido não abriu após nova confirmação');

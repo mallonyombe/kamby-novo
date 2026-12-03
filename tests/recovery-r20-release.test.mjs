@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {openProductDraft,clearProductDrafts} from '../frontend/seller-draft.js';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const source=read('frontend/product-composer.js');
+function harness(responses){
+ const target={id:'p',status:'draft',images:[],updated_at:null};const calls=[],errors=[],feedback=[];
+ const context={dialog:{open:true},editorVisit:1,model:target,storeId:'s',busy:false,uncertain:null,dirty:true,quickEdit:false,navigator:{onLine:true},documentData:status=>({status}),reportProblem:e=>errors.push(e.message),lock:v=>context.busy=v,fail:m=>{if(m)errors.push(m)},q:()=>({}),setButtonBusy(){},notice(){},platform:{rpc:async(n,args)=>{calls.push(structuredClone(args));const r=responses.shift();if(r instanceof Error)throw r;return r;}},crypto:{randomUUID:()=>`req-${calls.length}`},hooks:{getStore:()=>({id:'s'}),onPublished:async()=>false,onFeedback:m=>feedback.push(m)},close:async()=>{context.model=null;context.dialog.open=false;context.busy=false;return true},saveAccessMessage:()=> 'Sem acesso'};
+ const save=runInNewContext('('+source.slice(source.indexOf('async function save(status)'),source.indexOf('\n function saveDraft()')).trim()+')',context);
+ return {save,context,calls,errors,feedback};
+}
+for(const [name,data] of [['missing timestamp',{id:'p',status:'draft'}],['foreign product',{id:'other',status:'draft',updated_at:'confirmed'}],['unexpected status',{id:'p',status:'published',updated_at:'confirmed'}]])test('invalid receipt remains uncertain: '+name,async()=>{const h=harness([{data},{data:{id:'p',status:'draft',updated_at:'confirmed'}}]);await h.save('draft');assert.equal(h.context.dialog.open,true);assert.ok(h.context.uncertain);assert.equal(h.feedback.length,0);await h.save('draft');assert.deepEqual(h.calls[0],h.calls[1]);assert.equal(h.feedback.length,1);});
+test('rejection after ambiguous delivery does not allow a new request identity',async()=>{const h=harness([Error('offline'),{error:{code:'42501',message:'denied'}},{data:{id:'p',status:'draft',updated_at:'confirmed'}}]);await h.save('draft');await h.save('draft');assert.ok(h.context.uncertain);await h.save('draft');assert.deepEqual(h.calls[0],h.calls[2]);assert.equal(h.feedback.length,1);});
+test('initial definitive rejection permits corrected submission',async()=>{const h=harness([{error:{code:'22023',message:'invalid'}}]);await h.save('draft');assert.equal(h.context.uncertain,null);assert.equal(h.context.dialog.open,true);});
+const model={id:'p',title:'Arroz',status:'draft',images:[],variants:[]};
+// Transaction simulator implements the generation metadata argument used by the real adapter.
+function memory(){let epoch;const rows=new Map();return {clear(){rows.clear();epoch='new-cleanup';},transact:async(key,mutate)=>{const r=mutate(rows.get(key),epoch);if(r.write)rows.set(key,structuredClone(r.write));if(r.remove)rows.delete(key);return structuredClone(r.value);}};}
+test('device cleanup invalidates an open empty draft writer',async()=>{const db=memory();const a=await openProductDraft('u','s',db.transact);db.clear();await assert.rejects(a.save(model),/rascunho/i);assert.equal((await openProductDraft('u','s',db.transact)).model,null);});
+test('new handle after cleanup can save normally',async()=>{const db=memory();db.clear();const a=await openProductDraft('u','s',db.transact);await a.save(model);assert.equal((await openProductDraft('u','s',db.transact)).model.title,'Arroz');});
+test('device cleanup writes a generation marker in same transaction',async()=>{const old=globalThis.indexedDB;const calls=[];let tx;globalThis.indexedDB={open(){const req={result:{transaction(){tx={objectStore:()=>({clear(){calls.push('clear')},put(v,k){calls.push(['put',v,k])}})};return tx},close(){}}};queueMicrotask(()=>req.onsuccess());return req}};try{const p=clearProductDrafts();await new Promise(r=>setImmediate(r));tx.oncomplete();await p;assert.equal(calls[0],'clear');assert.equal(calls[1]?.[0],'put');assert.equal(typeof calls[1]?.[1],'string');}finally{if(old===undefined)delete globalThis.indexedDB;else globalThis.indexedDB=old;}});
+test('global headers restrict base URL and embedded objects without changing script execution',()=>{const cfg=JSON.parse(read('vercel.json'));const csp=cfg.headers.find(x=>x.source==='/(.*)').headers.find(x=>x.key==='Content-Security-Policy')?.value||'';assert.match(csp,/base-uri 'none'/);assert.match(csp,/object-src 'none'/);assert.doesNotMatch(csp,/script-src|default-src/);});

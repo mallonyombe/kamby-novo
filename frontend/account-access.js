@@ -22,7 +22,10 @@ export async function loadAccountAccess(client, userId) {
  if(context?.user_id!==userId || !Array.isArray(context.roles) || !Array.isArray(context.merchant_store_ids)
   || typeof context.admin_access!=='boolean' || typeof context.admin_mfa_required!=='boolean'
   || (context.admin_access && context.admin_mfa_required)) throw invalidContext();
- const stores=await client.rpc('kg_my_managed_stores');
+ // The verified current context is authoritative for assigned store IDs.
+ // Legacy contracts do not expose these IDs, so they still require the RPC.
+ const stores=!fallback && context.merchant_store_ids.length===0
+  ? {data:[]} : await client.rpc('kg_my_managed_stores');
  if(stores.error) throw stores.error;
  if(!Array.isArray(stores.data)) throw invalidContext();
  // Legacy administrator listing includes every shop. Do not mislabel these as

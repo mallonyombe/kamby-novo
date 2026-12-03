@@ -5,9 +5,13 @@
   "type": "module",
   "scripts": {
     "test": "npm test --prefix supabase/tests",
-    "build": "node scripts/build-frontend.mjs",
+    "build": "KAMBY_BUILD_TARGET=hosted node scripts/build-frontend.mjs",
     "test:search": "node --test tests/search-engine.test.mjs",
-    "test:frontend": "node --test tests/*.test.mjs"
+    "test:frontend": "node --import ./tests/no-remote-fetch.mjs --test tests/*.test.mjs",
+    "build:local": "KAMBY_BUILD_TARGET=local node scripts/build-frontend.mjs",
+    "build:fixture": "KAMBY_BUILD_TARGET=fixture node scripts/build-frontend.mjs",
+    "test:fresh-db": "node scripts/verify-fresh-project.mjs",
+    "verify:production": "node scripts/verify-production-build.mjs && node scripts/check-release-r20.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.0"

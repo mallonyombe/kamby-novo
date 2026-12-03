@@ -151,3 +151,19 @@ Nunca mensagem **e** mudança visível para o mesmo facto. Nunca textos-aviso pe
 1. Antes de desenhar: escreve o P1 do ecrã.
 2. Antes de entregar: percorre P2, P9, P13, P14, P15, P23 com o ecrã aberto. Cada falha é uma correcção, não uma opinião.
 3. Se dois princípios entram em conflito, vence o que reduz o trabalho mental do utilizador. Regista a decisão numa linha no teu relatório.
+
+## Sete leis de UX — critérios de engenharia (R7)
+
+Base: exposição das sete leis fornecida pelo titular em 01-12-2026. Aplicam-se aos fluxos existentes, não autorizam novas telas, percentagens inventadas, opções ou mudanças de identidade. São heurísticas de avaliação, não garantias de conversão.
+
+| Lei | Critério verificável | Aplicação prioritária |
+|---|---|---|
+| Fitts | Alvo interactivo ≥ 44 × 44 CSS px; afastamento ≥ 8 px entre alvos adjacentes; primário alcançável sem procurar | Controlos de quantidade, galeria, acções do produto e formulários (P17–P19) |
+| Hick | Uma acção primária; alternativas distintas e relevantes; não esconder capacidade exigida | Compra, editor, pesquisa e filtros (P2, P4, P7–P9) |
+| Zeigarnik | Rascunhos recuperáveis; estado incompleto honesto, derivado de dados confirmados | Configuração da loja e editor (P13–P14) |
+| Jakob | Padrões familiares; histórico, Voltar, foco e teclado previsíveis | Navegação, modais, selecção de variantes, perfil (P9, P13, P20, P32) |
+| Gradiente de meta | Etapas reais, número correcto de passos e progresso só após conclusão; nenhum progresso artificial | Configuração existente da loja; não criar etapas no checkout directo (P14–P16) |
+| Von Restorff | Uma acção primária destacada, alternativas subordinadas; contraste não depende só de cor | Produto, carrinho, login e confirmações (P2, P25, P29) |
+| Miller | Informação agrupada por tarefa e relevância; estado actual visível; sem regra rígida de sete itens | Definições, painel do lojista, gestor e variantes (P4–P5, P8, P26) |
+
+**Medição:** verificar tamanho computado e distância de alvos, contagem de acções primárias, quantidade de decisões por etapa, estado do rascunho após sair/voltar, foco após selecção e fecho, etapas contra respostas confirmadas do serviço. Repetir em 320/390/1040 px, claro/escuro, teclado e rede lenta. Não inferir usabilidade real apenas de testes estáticos. Validar com tarefas de utilizadores autorizados no piloto, sem introduzir telemetria nem alterar consentimentos nesta revisão.

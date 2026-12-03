@@ -36,10 +36,18 @@ export function claimGuestEntries(storage, owner) {
 export async function sendClaimedEntries(storage, owner, active, insert) {
  const entries = readSavedEntries(storage, owner);
  const sent = [];
- for (const { product } of entries) {
+ for (const entry of entries) {
   if (!active()) break;
+  const {product} = entry;
+  const key = keyFor(owner, product.id);
+  const raw = storage.getItem(key);
+  // A pending insert acknowledges only the local entry it actually read.
+  // Never erase a replacement written while the request was in flight.
+  try { if (!raw || JSON.stringify(JSON.parse(raw)) !== JSON.stringify(entry)) continue; }
+  catch { continue; }
   const result = await insert(product.id);
   if (result.error && result.error.code !== '23505') continue;
+  if (storage.getItem(key) !== raw) continue;
   removeFromDevice(storage, owner, product.id);
   sent.push(product.id);
  }
@@ -57,14 +65,14 @@ export function toggleGuestEntry(storage, product) {
 }
 
 // Os cartões podem ficar prontos antes de carregar o módulo de conta/loja.
-export function bindGuestHeartsUntilAccountReady() {
+export function bindGuestHeartsUntilAccountReady(storageKey = 'kamby:account') {
  const early = new AbortController();
  const options = {signal: early.signal};
  function paint() {
   let accountPending;
   let ids;
   try {
-   accountPending = Boolean(localStorage.getItem('kamby:account'));
+   accountPending = Boolean(localStorage.getItem(storageKey));
    ids = new Set(readSavedEntries(localStorage).map(entry => entry.product.id));
   } catch { return; }
   for (const button of document.querySelectorAll('[data-save-product], #btnPdpSaveProduct')) {
@@ -88,7 +96,7 @@ export function bindGuestHeartsUntilAccountReady() {
   if (!button?.kambyPreview || button.disabled) return;
   let message;
   try { message = toggleGuestEntry(localStorage, button.kambyPreview) ? 'Produto guardado.' : 'Produto removido dos guardados.'; }
-  catch { message = 'Não foi possível actualizar os guardados neste dispositivo.'; }
+  catch { message = 'Não foi possível atualizar os guardados neste dispositivo.'; }
   paint();
   window.dispatchEvent(new CustomEvent('kamby:feedback', {detail:message}));
  }, options);

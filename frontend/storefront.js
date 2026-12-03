@@ -1,6 +1,6 @@
 import {formatOpeningHours} from './store-availability.js';
 import { filterStoreProducts } from './storefront-domain.js';
-import { resolveStoreArtwork } from './storefront-artwork.js';
+import { resolveStoreArtwork, storeInitials } from './storefront-artwork.js';
 
 export function setupStorefrontDiscovery({ renderCard, createEmpty }) {
   const $ = id => document.getElementById(id);
@@ -170,7 +170,9 @@ export function setupStorefrontDiscovery({ renderCard, createEmpty }) {
       ], { duration: 260, easing: 'cubic-bezier(.2,.75,.25,1)' });
     }
     const fallback = document.createElement('span');
-    fallback.className = 'storefront-avatar-fallback'; fallback.textContent = store.initials;
+    fallback.className = 'storefront-avatar-fallback';
+    fallback.textContent = storeInitials(store.name);
+    fallback.setAttribute('aria-hidden', 'true');
     avatar.append(fallback);
     if (artwork.cover) {
       const image = document.createElement('img'); image.src = artwork.cover; image.alt = '';
@@ -180,15 +182,27 @@ export function setupStorefrontDiscovery({ renderCard, createEmpty }) {
         cover.disabled = false;
         cover.setAttribute('data-photo', '');
       };
-      image.onerror = () => { if (image.parentElement === cover) cover.disabled = true; image.remove(); };
+      image.onerror = () => {
+        if (image.parentElement !== cover) return;
+        console.warn('[store-artwork] A fotografia de capa da loja não carregou.', { storeId: store.id });
+        cover.disabled = true;
+        image.remove();
+      };
       cover.onclick = () => openArtwork(image, 'Foto de capa', 'cover');
       cover.append(image);
     }
     if (artwork.avatar) {
       const image = document.createElement('img'); image.src = artwork.avatar; image.alt = '';
+      image.width = 84; image.height = 84;
       image.decoding = 'async'; image.style.objectPosition = artwork.avatarPosition; image.style.objectFit = artwork.avatarFit;
       image.onload = () => { if (image.parentElement === avatar) { fallback.hidden = true; avatar.disabled = false; } };
-      image.onerror = () => { if (image.parentElement === avatar) avatar.disabled = true; image.remove(); fallback.hidden = false; };
+      image.onerror = () => {
+        if (image.parentElement !== avatar) return;
+        console.warn('[store-artwork] A fotografia de perfil da loja não carregou.', { storeId: store.id });
+        avatar.disabled = true;
+        image.remove();
+        fallback.hidden = false;
+      };
       avatar.onclick = () => openArtwork(image, 'Foto de perfil', 'avatar');
       avatar.append(image);
     }

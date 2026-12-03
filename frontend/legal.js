@@ -53,7 +53,7 @@ async function loadTerms(){
   showAccountTerms(document.getElementById('legalTerms'),terms);
   status.hidden=true;
  } catch {
-  status.textContent='Não foi possível carregar os termos. Verifica a ligação e actualiza esta página.';
+  status.textContent='Não foi possível carregar os termos. Verifica a ligação e atualiza esta página.';
  }
 }
 

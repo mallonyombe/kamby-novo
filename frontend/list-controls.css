@@ -3,8 +3,8 @@
  display:inline-grid;
  place-items:center;
  flex:none;
- width:44px;
- height:44px;
+ width:var(--ui-target);
+ height:var(--ui-target);
  padding:0;
  border:0;
  border-radius:12px;
@@ -14,11 +14,11 @@
  cursor:pointer;
 }
 .kamby-list-icon svg {width:22px;height:22px;pointer-events:none}
-.kamby-list-icon:active,.kamby-list-icon[aria-expanded="true"] {background:var(--bg-input,var(--input))}
+.kamby-list-icon:active,.kamby-list-icon[aria-expanded="true"] {background:var(--ui-input,var(--input))}
 @media (hover:hover) and (pointer:fine) {
- .kamby-list-icon:hover {background:var(--bg-input,var(--input))}
+ .kamby-list-icon:hover {background:var(--ui-input,var(--input))}
 }
-.kamby-list-icon:focus-visible {outline:2px solid var(--kamby-brand-accent,var(--brand));outline-offset:2px}
+.kamby-list-icon:focus-visible {outline:2px solid var(--ui-focus);outline-offset:2px}
 .kamby-filter-active::after {
  content:"";
  position:absolute;
@@ -27,7 +27,12 @@
  width:6px;
  height:6px;
  border-radius:50%;
- background:var(--kamby-brand-accent,var(--brand));
+ background:var(--ui-selection);
 }
 .kamby-list-actions {display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .kamby-search-panel[hidden] {display:none!important}
+
+@media (forced-colors:active) {
+ .kamby-list-icon:focus-visible {outline-color:Highlight}
+ .kamby-filter-active::after {border:1px solid Highlight;background:Highlight}
+}

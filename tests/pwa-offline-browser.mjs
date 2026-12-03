@@ -63,24 +63,24 @@ try {
   await writeFile(htmlPath, releaseHtml('segunda'));
   await writeFile(workerPath, worker.replace(initialVersion, secondVersion));
   await page.evaluate(async () => {
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      document.documentElement.dataset.qaControllerChanged = 'true';
-    }, {once:true});
     const registration = await navigator.serviceWorker.ready;
     await registration.update();
   });
-  await page.waitForFunction(() => document.documentElement.dataset.qaControllerChanged === 'true'
-    && navigator.serviceWorker.controller?.state === 'activated');
-  await page.waitForFunction(async version => {
+  await page.waitForFunction(async () => Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
+  await expectRelease('primeira');
+  // Close the last old client; the waiting version can activate without mixing assets.
+  await page.close();
+  const updatedPage = await context.newPage();
+  await updatedPage.goto(address + '/#perfil');
+  await updatedPage.waitForFunction(async version => {
     const keys = (await caches.keys()).filter(key => key.startsWith('kamby-shell-'));
     return keys.length === 1 && keys[0] === 'kamby-shell-' + version;
   }, secondVersion);
-  await page.reload();
-  await expectRelease('segunda');
-
+  await updatedPage.reload();
+  assert.equal(await updatedPage.locator('meta[name="qa-release"]').getAttribute('content'),'segunda');
   await context.setOffline(true);
-  await page.reload();
-  await expectRelease('segunda');
+  await updatedPage.reload();
+  assert.equal(await updatedPage.locator('meta[name="qa-release"]').getAttribute('content'),'segunda');
   console.log('PASSOU: a versão nova substitui a anterior e reabre offline.');
 } finally {
   try { await browser?.close(); } finally {

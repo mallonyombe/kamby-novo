@@ -4,7 +4,6 @@ declare
   adult uuid := '97210000-0000-4000-8000-000000000001';
   other uuid := '97210000-0000-4000-8000-000000000002';
   store_id uuid := '97210000-0000-4000-8000-000000000003';
-  category_id uuid := '97210000-0000-4000-8000-000000000004';
   product_id uuid := '97210000-0000-4000-8000-000000000005';
   docs jsonb := public.kg_registration_documents();
   proposed jsonb;
@@ -68,9 +67,11 @@ begin
     values (store_id,'Loja de ensaio','loja-privacidade-qa',other,'draft','+258841234567','Chongoene');
   insert into kg_private.store_merchants(store_id,user_id,active) values (store_id,other,true);
   update public.kg_stores set status='approved' where id=store_id;
-  insert into public.kg_categories(id,name,slug) values (category_id,'Produtos','produtos-privacidade-qa');
+  insert into public.kg_store_categories(store_id,category_id)
+    select store_id,id from public.kg_categories where slug='electronica-e-informatica';
   insert into public.kg_products(id,store_id,category_id,title,price_minor,status)
-    values (product_id,store_id,category_id,'Produto de ensaio',1000,'published');
+    select product_id,store_id,id,'Produto de ensaio',1000,'published'
+    from public.kg_categories where slug='electronica-e-informatica';
   perform set_config('request.jwt.claim.sub', adult::text, true);
   perform public.kg_submit_product_report(product_id, 'copyright', 'Descrição de teste suficiente');
   perform public.kg_submit_product_report(product_id, 'copyright', 'Descrição de teste suficiente');

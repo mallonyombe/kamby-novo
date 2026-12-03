@@ -4,3 +4,13 @@ dist/
 !.env.example
 .sites-runtime/
 *.tgz
+
+dist-local/
+
+dist-fixture/
+
+.release-evidence/
+.vscode/mcp.json
+.mcp.json
+.vercel/
+supabase/.temp/

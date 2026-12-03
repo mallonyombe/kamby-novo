@@ -1,3 +1,9 @@
+# Nova base Kamby — instrução vinculativa
+
+A sequência activa foi preparada exclusivamente para um projecto vazio. Lê `../docs/release-handoff/01-GUIA-DO-AGENTE.md`. As duas migrações de fotografia da produção anterior foram arquivadas em `migration-archive/production-only/`; nunca aplicá-las na nova conta. A versão actual contém 43 migrações, incluindo consolidação fresh (21 categorias) e privacidade piloto. `npm run test:fresh-db` é a reprodução íntegra sem fixtures comerciais; a suite histórica abaixo valida contratos antigos, não substitui essa reprodução nem a stack real. **Não aplicar a sequência a uma base já povoada.**
+
+---
+
 # Kamby — dados e permissões
 
 ## Regra vigente

@@ -11,6 +11,12 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','96000000-0000-0000-0000-000000000001',true);
 select public.kg_accept_seller_terms('delete-fixture');
 select set_config('test.delete_store',public.kg_create_seller_store('Loja','+258841234567')::text,true);
+select public.kg_set_store_categories(
+ current_setting('test.delete_store')::uuid,
+ '{}'::uuid[],
+ array[(select id from public.kg_categories where slug='alimentacao-e-bebidas')]
+);
+select public.kg_publish_seller_store(current_setting('test.delete_store')::uuid);
 do $$declare
  sid uuid=current_setting('test.delete_store')::uuid;
  pid uuid=gen_random_uuid();
@@ -33,5 +39,20 @@ begin
  perform public.kg_delete_archived_product(sid,pid,stamp);
  if exists(select 1 from public.kg_products where id=pid) then raise exception 'still in catalogue';end if;
  if (select count(*) from public.kg_catalogue_activity where product_id=pid and kind='deleted')<>1 then raise exception 'wrong activity count';end if;
+end$$;
+select set_config('test.delete_published_product',gen_random_uuid()::text,true);
+select set_config('test.delete_photo','96000000-0000-0000-0000-000000000001/'||current_setting('test.delete_store')||'/'||current_setting('test.delete_published_product')||'/photo.png',true);
+reset role;
+insert into storage.objects(bucket_id,name,metadata)
+values('kg-product-images',current_setting('test.delete_photo'),'{"mimetype":"image/png","size":200}');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','96000000-0000-0000-0000-000000000001',true);
+do $$declare sid uuid=current_setting('test.delete_store')::uuid;pid uuid=current_setting('test.delete_published_product')::uuid;category uuid;doc jsonb;stamp timestamptz;begin
+ select category_id into strict category from public.kg_store_categories where store_id=sid limit 1;
+ doc=jsonb_build_object('category_id',category,'title','Artigo publicado','status','published','price_minor',500,'images',jsonb_build_array(current_setting('test.delete_photo')),'variants','[]'::jsonb);
+ stamp=(public.kg_save_catalogue_product(gen_random_uuid(),sid,pid,null,doc)->>'updated_at')::timestamptz;
+ perform public.kg_delete_archived_product(sid,pid,stamp);
+ if exists(select 1 from public.kg_products where id=pid) then raise exception 'published product still in catalogue';end if;
+ if (select count(*) from public.kg_catalogue_activity where product_id=pid and kind='deleted')<>1 then raise exception 'published deletion activity missing';end if;
 end$$;
 rollback;

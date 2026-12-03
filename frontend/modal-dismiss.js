@@ -61,15 +61,24 @@ export function enableModalDismiss(root = document) {
 }
 
 export function protectModalEdits(dialog, form, confirmDiscard) {
- let dirty = false, confirming = false;
- form.addEventListener('input', () => { dirty = true; });
+ let dirty = false, revision = 0, confirming = null;
+ const edited = () => { dirty = true; revision++; };
+ const reset = () => { dirty = false; revision++; confirming = null; };
+ form.addEventListener('input', edited);
+ form.addEventListener('change', edited);
+ dialog.addEventListener('beforetoggle', event => {
+  if (event.newState === 'closed') reset();
+ });
+ dialog.addEventListener('close', () => { if (!dialog.open) reset(); });
  dialog.addEventListener('cancel', async event => {
   if (!dirty || !dialog.open) return;
   event.preventDefault();
   if (confirming) return;
-  confirming = true;
+  const attempt = {revision};
+  confirming = attempt;
   try {
-   if (await confirmDiscard() && dialog.open && !modalBusy(dialog)) dialog.close();
-  } finally { confirming = false; }
+   if (await confirmDiscard() && confirming === attempt && revision === attempt.revision &&
+       dialog.isConnected !== false && dialog.open && !modalBusy(dialog)) dialog.close();
+  } finally { if (confirming === attempt) confirming = null; }
  });
 }

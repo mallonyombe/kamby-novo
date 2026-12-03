@@ -42,7 +42,7 @@ export async function ensureAccountTerms(client, onGuest, {isCurrent = () => tru
     const dialog = element('dialog');
     dialog.className = 'account-terms-dialog';
     const header = element('header');
-    const title = element('h2', 'Termos actualizados');
+    const title = element('h2', 'Termos atualizados');
     title.id = 'accountTermsDialogTitle';
     title.tabIndex = -1;
     dialog.setAttribute('aria-labelledby', title.id);
@@ -110,7 +110,7 @@ export async function ensureAccountTerms(client, onGuest, {isCurrent = () => tru
         content.replaceChildren();
         showAccountTerms(content, terms);
         content.scrollTop = 0;
-        error.textContent = 'Os termos foram actualizados. Lê a nova versão.';
+        error.textContent = 'Os termos foram atualizados. Lê a nova versão.';
         error.hidden = false;
         title.focus();
         return;

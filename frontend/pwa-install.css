@@ -1,3 +1,48 @@
+.kamby-launch-screen {
+  position: fixed;
+  z-index: 9999;
+  inset: 0;
+  display: none;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  background: #F6F7F9;
+  color: #141619;
+}
+html[data-theme="dark"] .kamby-launch-screen { background: #0E1013; color: #F3F4F6; }
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) .kamby-launch-screen { background: #0E1013; color: #F3F4F6; }
+}
+html.app-launching .kamby-launch-screen { display: grid; }
+.kamby-launch-screen img { display: block; width: 64px; height: 64px; object-fit: contain; }
+.kamby-launch-screen strong { font-size: 1.25rem; font-weight: 750; letter-spacing: -.04em; }
+.kamby-launch-progress {
+  position: relative;
+  width: 64px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(20 22 25 / 12%);
+}
+.kamby-launch-progress::after {
+  position: absolute;
+  inset: 0 auto 0 -45%;
+  width: 45%;
+  border-radius: inherit;
+  background: #F7095D;
+  content: "";
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kamby-launch-screen img { animation: kamby-launch-mark 420ms cubic-bezier(.16, 1, .3, 1) both; }
+  .kamby-launch-progress::after { animation: kamby-launch-progress 900ms ease-in-out infinite; }
+  @keyframes kamby-launch-mark { from { opacity: 0; transform: scale(.88); } }
+  @keyframes kamby-launch-progress { to { transform: translateX(320%); } }
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) .kamby-launch-progress { background: rgb(243 244 246 / 16%); }
+}
+html[data-theme="dark"] .kamby-launch-progress { background: rgb(243 244 246 / 16%); }
+
 .pwa-install-invite {
   position: fixed;
   z-index: 90;
@@ -41,8 +86,8 @@ body.is-searching .pwa-install-invite { display: none; }
   min-width: 0;
   padding: 0 10px;
   justify-content: center;
-  background: var(--text-main);
-  color: var(--bg-surface);
+  background: var(--ui-text);
+  color: var(--ui-surface);
   cursor: pointer;
   text-align: center;
   font-size: 14px;
@@ -54,11 +99,11 @@ body.is-searching .pwa-install-invite { display: none; }
   flex: 0 0 44px;
   justify-content: center;
   padding: 0;
-  color: var(--text-secondary);
+  color: var(--ui-secondary);
 }
 .pwa-install-dismiss svg { width: 20px; height: 20px; }
 .pwa-install-action:active { opacity: .8; }
-.pwa-install-action:focus-visible { outline: 2px solid var(--text-main); outline-offset: 3px; }
-.pwa-install-dismiss:active { background: var(--bg-input); }
+.pwa-install-action:focus-visible { outline: 2px solid var(--ui-text); outline-offset: 3px; }
+.pwa-install-dismiss:active { background: var(--ui-input); }
 
 .pwa-install-action { flex: 1; }

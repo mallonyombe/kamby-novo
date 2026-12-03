@@ -48,7 +48,7 @@ export function setupProductComposer({getStore,onPublished,onFeedback}) {
       if(loadError) throw loadError;
       if(request!==categoryRequest) return;
       const selected=fields.category.value;
-      fields.category.replaceChildren(new Option('Seleccionar categoria',''));
+      fields.category.replaceChildren(new Option('Selecionar categoria',''));
       for(const category of data || []) fields.category.appendChild(new Option(category.name,category.id));
       if((data || []).some(category=>category.id===selected)) fields.category.value=selected;
       categoriesReady=Boolean(data?.length);
@@ -144,8 +144,8 @@ export function setupProductComposer({getStore,onPublished,onFeedback}) {
       });
       if(publishError) throw publishError;
       committed=true;checking=false;close(true);reset();
-      try { await onPublished(data.id,current.storeId);onFeedback(data.status==='published'?'Artigo publicado.':'Artigo criado. O estado actual foi definido pela gestão.'); }
-      catch {onFeedback('Artigo criado. Actualiza o catálogo para ver os dados mais recentes.');}
+      try { await onPublished(data.id,current.storeId);onFeedback(data.status==='published'?'Artigo publicado.':'Artigo criado. O estado atual foi definido pela gestão.'); }
+      catch {onFeedback('Artigo criado. Atualiza o catálogo para ver os dados mais recentes.');}
     } catch(e) {
       if(publishing && unknownOutcome(e)) {
         checking=true;error('Não foi possível confirmar a resposta. Toca em Verificar publicação para consultar o mesmo pedido.');

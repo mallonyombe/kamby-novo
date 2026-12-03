@@ -14,8 +14,8 @@ test('registration requires declared age, affirmative acceptance and matching pu
   });
   assert.throws(() => registrationEvidence({...selection, adult: 'no'}, documents), /18 anos/);
   assert.throws(() => registrationEvidence({...selection, accepted: false}, documents), /Aceita/);
-  assert.throws(() => registrationEvidence(selection, {...documents, privacy_version: 'old'}), /actualizados/);
-  assert.equal(registrationEvidence({...selection, marketing: true}, documents).email_marketing, true);
+  assert.throws(() => registrationEvidence(selection, {...documents, privacy_version: 'old'}), /atualizados/);
+  assert.equal(registrationEvidence({...selection, marketing: true}, documents).email_marketing, false);
 });
 
 test('an older opt-in is insufficient for new measurement purposes', () => {
@@ -23,7 +23,7 @@ test('an older opt-in is insufficient for new measurement purposes', () => {
   const values = new Map([['kamby:analytics', 'allow']]);
   globalThis.localStorage = { getItem: key => values.get(key) };
   try {
-    assert.equal(analyticsChoice(), null);
+    assert.equal(analyticsChoice(), false);
     assert.equal(analyticsAllowed(), false);
     values.set('kamby:analytics', 'deny');
     assert.equal(analyticsChoice(), false);
@@ -43,7 +43,7 @@ test('excluded catalogue artwork cannot fall through to a legacy storage image',
 
 test('public policy and registration require the same privacy document version', async () => {
   const document = await readFile(new URL('../frontend/legal.html', import.meta.url), 'utf8');
-  const migration = await readFile(new URL('../supabase/migrations/20261128170000_public_legal_documents.sql', import.meta.url), 'utf8');
+  const migration = await readFile(new URL('../supabase/migrations/20261201224648_pilot_privacy.sql', import.meta.url), 'utf8');
   assert.ok(document.includes('Versão ' + privacyPolicyVersion));
   assert.ok(document.includes('id="privacy-2026-11-27.1"'));
   assert.ok(migration.includes("values ('" + privacyPolicyVersion + "')"));

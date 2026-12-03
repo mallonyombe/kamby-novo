@@ -2,7 +2,7 @@
 
 A vista `viewSearchResults` usa o catálogo público existente: produtos publicados de lojas aprovadas e lojas aprovadas, incluindo as páginas seguintes da API. Não usa dados de demonstração em produção nem altera o esquema ou as permissões.
 
-O motor em `frontend/search-engine.js` compara palavras sem distinguir maiúsculas ou acentos. Produtos são pesquisados por título, categoria e nome da loja; lojas por nome, localização e descrição. Os filtros Disponíveis e Com produtos actuam sobre o tipo respectivo. Os cartões reutilizam os renderizadores do catálogo.
+O motor em `frontend/search-engine.js` compara palavras sem distinguir maiúsculas ou acentos. Produtos são pesquisados por título, categoria principal e nome da loja; lojas por nome, localização e descrição. O filtro de categoria usa as mesmas 21 categorias oficiais disponíveis aos vendedores, não tipos específicos de produto. Os filtros Disponíveis e Com produtos actuam sobre o tipo respectivo. Os cartões reutilizam os renderizadores do catálogo.
 
 A rota `#pesquisa?q=...&aba=products|stores` conserva o termo, o separador e os filtros. Abrir produtos e lojas acrescenta uma entrada ao histórico; regressar conserva os resultados e a posição. As pesquisas recentes ficam neste navegador e podem ser limpas. Texto recebido do catálogo e termos pesquisados são apresentados com `textContent`.
 

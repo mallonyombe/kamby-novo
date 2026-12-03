@@ -15,21 +15,21 @@ export function registrationCredentials({ name, email, password, confirmation },
   };
 }
 
-export const privacyPolicyVersion = '2026-11-28.1';
-export const isAvailablePrivacyVersion = version => [privacyPolicyVersion, '2026-11-27.1'].includes(version);
+export const privacyPolicyVersion = '2026-12-02.1';
+export const isAvailablePrivacyVersion = version => version === privacyPolicyVersion;
 
 export function registrationEvidence({adult, accepted, marketing}, documents) {
   if (adult !== 'yes') throw new Error('A criação de conta está disponível para maiores de 18 anos.');
   if (accepted !== true) throw new Error('Aceita os Termos de utilização e a Política de privacidade.');
   if (!isAvailablePrivacyVersion(documents?.privacy_version) || !documents.terms_version) {
-    throw new Error('Os documentos foram actualizados. Reabre o registo para os consultar.');
+    throw new Error('Os documentos foram atualizados. Reabre o registo para os consultar.');
   }
   return {
     adult_declared: true,
     legal_accepted: true,
     terms_version: documents.terms_version,
     privacy_version: documents.privacy_version,
-    email_marketing: marketing === true
+    email_marketing: false
   };
 }
 

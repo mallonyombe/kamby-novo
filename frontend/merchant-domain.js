@@ -32,7 +32,7 @@ export function normaliseNewProduct(input,file) {
   const description=String(input.description || '').trim();
   const optionName=String(input.optionName || '').trim();
   if(Array.from(title).length<2 || Array.from(title).length>160) throw new ProductValidationError('title','O nome deve ter entre 2 e 160 caracteres.');
-  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.categoryId || '')) throw new ProductValidationError('category','Selecciona uma categoria.');
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.categoryId || '')) throw new ProductValidationError('category','Seleciona uma categoria.');
   let priceMinor;try{priceMinor=parsePriceMinor(input.price);}catch(error){throw new ProductValidationError('price',error.message);}
   if(priceMinor<=0) throw new ProductValidationError('price','O preço deve ser superior a zero.');
   if(Array.from(optionName).length>120) throw new ProductValidationError('option','A opção deve ter até 120 caracteres.');
@@ -47,9 +47,4 @@ export function canPrepareStore(store) {
 
 export function storeHoursDocument(original, edited, weekly) {
   return edited ? weekly : (Array.isArray(original) ? original : []);
-}
-
-export function merchantOrderLabel(store) {
-  if (store.is_open === false) return 'Pedidos pausados';
-  return store.opening_hours?.length ? 'Pedidos seguem o horário' : 'A receber pedidos';
 }

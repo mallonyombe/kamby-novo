@@ -1,14 +1,15 @@
+import {createAccountSessionEvents,createAccountRequests,verifiedAccountIdentity} from './account-session-events.js';
+import {bindAccountAuth} from './account-auth.js';
 import {ensureAccountTerms} from './account-terms.js';
 import { loadAccountProfile } from './account-registration.js';
 import {sellerDraft} from './seller-draft.js';
 import {openSellerSetup as showSellerSetup} from './seller-setup.js';
 import {bindSignOut,confirmAction,el,icon,showFeedback} from './merchant-ui.js';
-import {canPrepareStore,merchantOrderLabel} from './merchant-domain.js';
+import {canPrepareStore} from './merchant-domain.js';
 import {setButtonBusy,showSpinner,showSkeleton} from "./loading.js";
-import { catalogueConfig, platform } from './platform.js';
-import { bindPasswordVisibility } from './password-visibility.js';
+import { catalogueConfig, platform, consumePasswordRecovery } from './platform.js';
 import { loadAccountAccess } from './account-access.js';
-import { parsePriceMinor, initials, signInIdentity } from './merchant-domain.js';
+import { parsePriceMinor, initials } from './merchant-domain.js';
 import { fetchAllPages } from './search-engine.js';
 import { setupProductComposer } from './product-composer.js';
 import { setupWorkspace } from './merchant-workspace.js';
@@ -18,7 +19,8 @@ export function setupMerchant(hooks) {
   const byId = id => document.getElementById(id);
   const view = byId('viewMerchant');
   const state = { user:null, profile:null, access:null, phase:'loading', stores:[], store:null, products:[], accountRequest:0, panelRequest:0, busy:false };
-  let accountPending=null, settings=null;
+  let settings=null;
+  const observeAccountSession=createAccountSessionEvents();
   const formatter = new Intl.NumberFormat('pt-MZ', { maximumFractionDigits:0 });
   const text = (id,value) => { byId(id).textContent = value; };
   function message(id, value) { const el=byId(id); el.textContent=value; el.hidden=!value; }
@@ -45,15 +47,16 @@ export function setupMerchant(hooks) {
       container.append(action);
     }
     state.stores.forEach(store => {
-      const banner=document.createElement('div'); banner.className='merchant-access-banner';
+      const banner=document.createElement('button'); banner.type='button'; banner.className='merchant-access-banner';
       const meta=document.createElement('div');
       const name=document.createElement('h3'); name.textContent=store.name;
       const location=document.createElement('p'); location.textContent=({draft:'Em preparação',pending:'Em preparação',suspended:'Suspensa',closed:'Encerrada'}[store.status]||store.location||'A tua loja no Kamby');
       meta.append(name,location);
-      const button=document.createElement('button'); button.type='button'; button.className='btn-enter-merchant';
-      button.textContent=['draft','pending'].includes(store.status)?'Preparar':'Gerir'; button.setAttribute('aria-label',button.textContent+' '+store.name);
-      button.addEventListener('click',async()=>{if(button.disabled)return;button.disabled=true;setButtonBusy(button,true);try{await openMerchant(store.id);}finally{setButtonBusy(button,false);button.disabled=false;}});
-      banner.append(meta,button); container.appendChild(banner);
+      const action=document.createElement('span'); action.className='btn-enter-merchant';
+      action.textContent=['draft','pending'].includes(store.status)?'Preparar':'Gerir';
+      banner.setAttribute('aria-label',action.textContent+' '+store.name);
+      banner.addEventListener('click',async()=>{if(banner.disabled)return;banner.disabled=true;setButtonBusy(banner,true);try{await openMerchant(store.id);}finally{setButtonBusy(banner,false);banner.disabled=false;}});
+      banner.append(meta,action); container.appendChild(banner);
     });
     if(state.phase==='loading'){showSkeleton(byId('profileName'));showSkeleton(byId('profileContact'));showSkeleton(byId('profileAvatar'),'image');}
     settings?.sync();
@@ -69,25 +72,24 @@ export function setupMerchant(hooks) {
     });
   }
 
-  function loadAccount() {
-    if(accountPending) return accountPending;
-    accountPending=performLoadAccount().finally(()=>{accountPending=null;});
-    return accountPending;
+  const accountReads=createAccountRequests(state,performLoadAccount);
+  const loadAccount=accountReads.load;
+  function ensureAccountLoaded() {
+    const pending=accountReads.pending();
+    if(pending) return pending;
+    if(state.user&&state.phase==='ready') return Promise.resolve();
+    return loadAccount();
   }
-  async function performLoadAccount() {
-    const request=++state.accountRequest;
+  async function performLoadAccount(request) {
     try {
-      const { data:{session},error:sessionError }=await platform.auth.getSession();
-      if(sessionError) throw sessionError;
-      if(!session) {
+      const user=await verifiedAccountIdentity(platform);
+      if(request!==state.accountRequest)return;
+      if(!user) {
         if(request!==state.accountRequest) return;
         state.user=null;state.access=null; state.profile=null;state.phase='guest'; state.stores=[]; renderProfile();
         if(!view.hidden) closeMerchant();
         return;
       }
-      const {data:{user},error}=await platform.auth.getUser();
-      if(error) throw error;
-      if (!user || request!==state.accountRequest) return;
       const accepted=await ensureAccountTerms(platform, async()=>{
         const result=await platform.auth.signOut({scope:'local'});
         if(result.error)throw result.error;
@@ -119,64 +121,7 @@ export function setupMerchant(hooks) {
     }
   }
 
-  byId('profileLoginForm').addEventListener('submit',async event=>{
-    event.preventDefault();
-    const button=byId('btnAccountSignIn');
-    if(button.disabled)return;
-    if(!navigator.onLine){
-      message('accountLoginError','Sem ligação à internet. Liga-te e tenta novamente.');
-      return;
-    }
-    button.disabled=true;
-    setButtonBusy(button,true);
-    message('accountLoginError','');
-    try {
-      const identity=signInIdentity(byId('accountIdentity').value);
-      const {error}=await platform.auth.signInWithPassword({...identity,password:byId('accountPassword').value});
-      if(error) throw error;
-      byId('accountPassword').value='';
-      if(accountPending) await accountPending;
-      await loadAccount();
-    } catch(error) {
-      const value=error.code==='invalid_credentials' ? 'Telefone, email ou palavra-passe incorrectos.' : error.code==='email_not_confirmed' ? 'Abre o e-mail de confirmação e toca no link antes de entrar.' : error.message?.startsWith('Indica') ? error.message : 'Não foi possível entrar. Verifica os dados e a ligação.';
-      message('accountLoginError',value);
-    } finally { setButtonBusy(button,false);button.disabled=false; }
-  });
-  bindPasswordVisibility(byId('accountPassword'), byId('btnShowAccountPassword'));
-  const googleButton = byId('btnGoogleSignIn');
-  const loginPanel = byId('settingsLoginPanel');
-  let googleSettingsRequest;
-  new MutationObserver(() => {
-    if (byId('accountSocial').hidden || googleSettingsRequest) return;
-    googleSettingsRequest = fetch(new URL('/auth/v1/settings', catalogueConfig.supabaseUrl), {
-      headers: { apikey: catalogueConfig.publishableKey },
-      cache: 'no-store'
-    }).then(async response => {
-      if (!response.ok) throw new Error('Auth settings unavailable');
-      const settings = await response.json();
-      googleButton.hidden = settings.external?.google !== true;
-    }).catch(() => {
-      googleSettingsRequest = null;
-    });
-  }).observe(byId('accountSocial'), { attributes: true, attributeFilter: ['hidden'] });
-  googleButton.addEventListener('click', async () => {
-    googleButton.disabled = true;
-    const feedback = loginPanel.hidden ? 'settingsScreenNotice' : 'accountLoginError';
-    message(feedback, '');
-    setButtonBusy(googleButton, true);
-    try {
-      const { error } = await platform.auth.signInWithOAuth({
-        provider: 'google',
-        options: { redirectTo: new URL('/', window.location.origin).href }
-      });
-      if (error) throw error;
-    } catch {
-      message(feedback, loginPanel.hidden ? 'Para criar uma conta Kamby, continua com e-mail. Se já tens conta Google, tenta entrar novamente.' : 'Não foi possível continuar com Google. Tenta novamente.');
-    } finally {
-      setButtonBusy(googleButton, false);
-      googleButton.disabled = false;
-    }
-  });
+  bindAccountAuth({platform,catalogueConfig,loadAccount,waitForAccount:accountReads.pending,message});
   bindSignOut(() => platform.auth.signOut({scope:'local'}), () => {
     ++state.accountRequest; byId('sellerSetup')?.close();state.user=null;state.access=null;state.profile=null;state.phase='guest'; state.stores=[];settings?.clear();settings?.close(true); closeMerchant(false);purgeMerchant(); renderProfile();
   });
@@ -185,8 +130,8 @@ export function setupMerchant(hooks) {
   const clearLocalSession=()=>dialog.showModal();
   byId('btnClearLocalData').addEventListener('click',clearLocalSession);
   byId('btnCancelLocalClear').addEventListener('click',()=>dialog.close());
-  byId('btnConfirmLocalClear').addEventListener('click',()=>{
-    try { hooks.clearLocalData(); dialog.close(); renderProfile(); message('settingsScreenNotice','Dados locais limpos.'); }
+  byId('btnConfirmLocalClear').addEventListener('click',async()=>{
+    try { await hooks.clearLocalData(); dialog.close(); renderProfile(); message('settingsScreenNotice','Dados locais limpos.'); }
     catch { dialog.close(); message('settingsScreenNotice','Não foi possível limpar os dados neste dispositivo.'); }
   });
   window.clearLocalSession=clearLocalSession;
@@ -195,17 +140,13 @@ export function setupMerchant(hooks) {
     const store=state.store;if(!store)return;
     text('merchantStoreName',store.name);text('merchantStoreLocation',store.location||'');text('merchantStoreContact',store.whatsapp_e164||'');
     const button=byId('btnToggleStoreStatus');
-    const status=byId('merchantOpenState');
-    status.hidden=store.status!=='approved';
-    status.textContent=merchantOrderLabel(store);
-    status.dataset.open=String(store.is_open);
     button.textContent=store.is_open?'Pausar pedidos':'Retomar pedidos';
     button.disabled=state.busy||store.status!=='approved';
     button.removeAttribute('aria-pressed');
     setButtonBusy(button,state.busy);
     workspace.syncStoreStatus();
   }
-  const composer=setupProductComposer({getStore:()=>view.hidden?null:state.store,onPublished:async(id,storeId,{newPublication,quickEdit})=>{
+  const composer=setupProductComposer({getStore:()=>view.hidden?null:state.store,getDraftOwner:()=>state.phase==='ready'?state.user?.id:null,onPublished:async(id,storeId,{newPublication,quickEdit})=>{
     await hooks.catalogueChanged(id);
     if(view.hidden||state.store?.id!==storeId)return;
     if(newPublication)await workspace.revealProduct(id);
@@ -255,7 +196,7 @@ export function setupMerchant(hooks) {
       const fresh=state.stores.find(store=>store.id===id);
       if(!fresh || view.hidden)return;
       state.store=fresh;storeState();message('merchantFeedback','');await loadMerchantData();
-    }catch{showFeedback('Não foi possível actualizar a loja. Tenta novamente.',{tone:'error'});}
+    }catch{showFeedback('Não foi possível atualizar a loja. Tenta novamente.',{tone:'error'});}
     finally{setButtonBusy(button,false);button.disabled=false;}
   });
   byId('btnToggleStoreStatus').addEventListener('click',async()=>{
@@ -263,7 +204,7 @@ export function setupMerchant(hooks) {
     const store=state.store;
     const opening=!store.is_open;
     const label=opening?'Retomar pedidos':'Pausar pedidos';
-    if(!await confirmAction(label+'?',opening?'Os clientes voltam a poder enviar pedidos durante o teu horário.':'A montra continua visível. Os clientes podem guardar artigos no carrinho enquanto os pedidos estão pausados.',label))return;
+    if(!await confirmAction(label+'?',opening?'Os clientes voltam a poder enviar pedidos durante o teu horário.':'A página da loja continua visível. Os clientes podem guardar produtos no carrinho enquanto os pedidos estão pausados.',label))return;
     if(state.busy||view.hidden||state.store?.id!==store.id||state.store.is_open!==store.is_open)return;
     state.busy=true;
     storeState();
@@ -286,12 +227,14 @@ export function setupMerchant(hooks) {
   settings=setupSettings({openSellerSetup,savedProducts:hooks.savedProducts,renderProductCard:hooks.renderProductCard,getAccount:()=>state,loadAccount,openSubscreen:hooks.openSubscreen,closeSubscreen:hooks.closeSubscreen,navigate:hooks.navigate});
   platform.auth.onAuthStateChange((event,session)=>{
   // O arranque já lê a sessão. O evento inicial não invalida essa leitura.
-  if(event==='INITIAL_SESSION') return;
-  ++state.accountRequest;if(event==='SIGNED_OUT'||(state.user&&session?.user?.id!==state.user.id)){if(state.user)sellerDraft(state.user.id).clear();byId('sellerSetup')?.close();state.user=null;state.access=null;state.profile=null;state.phase='guest';state.stores=[];settings.clear();settings.close(true);closeMerchant(false);purgeMerchant();renderProfile();}setTimeout(async()=>{if(accountPending)await accountPending;await loadAccount();if(event==='PASSWORD_RECOVERY')settings.recovery();},0);});
+  const change=observeAccountSession(event,session,state.user?.id);
+  if(change.initial) return;
+  if(change.invalidate) ++state.accountRequest;
+  if(change.reset){if(state.user)sellerDraft(state.user.id).clear();byId('sellerSetup')?.close();state.user=null;state.access=null;state.profile=null;state.phase='guest';state.stores=[];settings.clear();settings.close(true);closeMerchant(false);purgeMerchant();renderProfile();}setTimeout(async()=>{if(change.invalidate)await loadAccount();else if(event==='USER_UPDATED'||event==='PASSWORD_RECOVERY'){const pending=accountReads.pending();if(pending)await pending;await loadAccount();}else{await accountReads.refreshIfStale();}if(event==='PASSWORD_RECOVERY'){const userId=consumePasswordRecovery();if(userId) await settings.recovery(userId);}},0);});
   window.addEventListener('kamby:cart-updated',renderProfile);
   document.addEventListener('visibilitychange',()=>{
-    if(!document.hidden&&state.user&&state.phase==='ready')void loadAccount();
+    if(!document.hidden&&state.user&&state.phase==='ready')void accountReads.refreshIfStale();
   });
   renderProfile(); loadAccount();
-  return { renderProfile, loadAccount, open:openMerchant, close:closeMerchant, isOpen:()=>!view.hidden, canLeave:workspace.canLeave, settings };
+  return { renderProfile, loadAccount, ensureAccountLoaded, open:openMerchant, close:closeMerchant, isOpen:()=>!view.hidden, currentRoute:()=>!view.hidden&&state.store?'#lojista/'+encodeURIComponent(state.store.id):null, canLeave:workspace.canLeave, settings };
 }

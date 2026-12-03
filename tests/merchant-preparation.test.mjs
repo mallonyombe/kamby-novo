@@ -15,6 +15,32 @@ test('preparation does not expose public preview or unlock opening controls',()=
  assert.ok(account.includes("hooks.cartCount()"));
 });
 
+test('store information stays visible while editing remains an explicit action',()=>{
+ const workspace=readFileSync(new URL('../frontend/merchant-workspace.js',import.meta.url),'utf8');
+ assert.match(workspace,/<section class="mw-store-details" aria-labelledby="merchantStoreDetailsTitle">/);
+ assert.doesNotMatch(workspace,/<details class="mw-store-details">/);
+ assert.match(workspace,/storeEditor\.showModal\(\)/);
+});
+
+test('store profile and cover images are independent and verified before saving',()=>{
+ const workspace=readFileSync(new URL('../frontend/merchant-workspace.js',import.meta.url),'utf8');
+ assert.match(workspace,/id="merchantStoreLogo"/);
+ assert.match(workspace,/id="merchantStoreBanner"/);
+ assert.match(workspace,/document\[kind==='cover'\?'banner_path':'logo_path'\]=path/);
+ assert.match(workspace,/createSignedUrl\(path,3600\)/);
+ assert.match(workspace,/preparePhoto\(file,kind==='cover'\?1600:768\)/);
+});
+
+test('merchant access card is a single clickable button in both account flows',()=>{
+ for(const file of ['merchant-advanced.js','merchant-legacy.js']){
+  const account=readFileSync(new URL('../frontend/'+file,import.meta.url),'utf8');
+  assert.match(account,/const banner=document\.createElement\('button'\); banner\.type='button'; banner\.className='merchant-access-banner';/);
+  assert.match(account,/banner\.addEventListener\('click'/);
+  assert.match(account,/action\.className='btn-enter-merchant'/);
+  assert.match(account,/banner\.append\(meta,action\)/);
+ }
+});
+
 test('editing identity preserves manual hours and existing weekly schedule',()=>{
  const weekly=[{day:0,closed:false,open:'22:00',close:'02:00'}];
  assert.deepEqual(storeHoursDocument([],false,weekly),[]);

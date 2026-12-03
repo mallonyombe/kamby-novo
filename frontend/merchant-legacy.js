@@ -1,11 +1,14 @@
+import {pilotMetricsEnabled} from './analytics.js';
+import {createAccountSessionEvents,createAccountRequests,verifiedAccountIdentity} from './account-session-events.js';
+import {bindAccountAuth} from './account-auth.js';
 import {ensureAccountTerms} from './account-terms.js';
 import {bindSignOut,showFeedback} from './merchant-ui.js';
 import { loadAccountProfile } from './account-registration.js';
 import {setButtonBusy,showSpinner,showSkeleton} from "./loading.js";
 import {legacyComposerMarkup} from './merchant-legacy-markup.js';
-import { platform } from './platform.js';
+import { catalogueConfig, platform, consumePasswordRecovery } from './platform.js';
 import { loadAccountAccess } from './account-access.js';
-import { parsePriceMinor, initials, signInIdentity } from './merchant-domain.js';
+import { parsePriceMinor, initials } from './merchant-domain.js';
 import { fetchAllPages } from './search-engine.js';
 import { setupProductComposer } from './product-composer-legacy.js';
 import { setupSettings } from './settings.js';
@@ -15,12 +18,13 @@ export function setupMerchant(hooks) {
   const modal=byId('modalNewProduct');modal.className='kamby-modal-sheet';modal.innerHTML=legacyComposerMarkup;
   const view = byId('viewMerchant');
   const state = { user:null, profile:null, access:null, phase:'loading', stores:[], store:null, products:[], accountRequest:0, panelRequest:0, busy:false };
-  let accountPending=null, settings=null;
+  let settings=null;
+  const observeAccountSession=createAccountSessionEvents();
   const formatter = new Intl.NumberFormat('pt-MZ', { maximumFractionDigits:0 });
   const text = (id,value) => { byId(id).textContent = value; };
   function message(id, value) { const el=byId(id); el.textContent=value; el.hidden=!value; }
   function publicImage(value) {
-    try { const url=new URL(value); return ['http:','https:'].includes(url.protocol) ? url.href : ''; } catch { return ''; }
+    try { const url=new URL(value,location.origin); return (url.origin===location.origin && /^\/catalogue-[a-z-]+\.jpg$/.test(url.pathname)) || (url.origin===new URL(catalogueConfig.supabaseUrl).origin && url.pathname.startsWith('/storage/v1/object/sign/kg-product-images/')) ? url.href : ''; } catch { return ''; }
   }
   function renderProfile() {
     text('profileCartCountSub', hooks.cartCount() + (hooks.cartCount()===1 ? ' artigo guardado' : ' artigos guardados'));
@@ -34,39 +38,39 @@ export function setupMerchant(hooks) {
     const container=byId('profileMerchantStores'); container.replaceChildren();
     byId('profileMerchantAccess').hidden=!state.user || !state.stores.length || state.phase!=='ready' || !navigator.onLine;
     state.stores.forEach(store => {
-      const banner=document.createElement('div'); banner.className='merchant-access-banner';
+      const banner=document.createElement('button'); banner.type='button'; banner.className='merchant-access-banner';
       const meta=document.createElement('div');
       const name=document.createElement('h3'); name.textContent=store.name;
       const location=document.createElement('p'); location.textContent=({draft:'Em preparação',pending:'Em análise',suspended:'Suspensa',closed:'Encerrada'}[store.status]||store.location||'A tua loja no Kamby');
       meta.append(name,location);
-      const button=document.createElement('button'); button.type='button'; button.className='btn-enter-merchant';
-      button.textContent=['draft','pending'].includes(store.status)?'Preparar':'Gerir'; button.setAttribute('aria-label',button.textContent+' '+store.name);
-      button.addEventListener('click',async()=>{if(button.disabled)return;button.disabled=true;setButtonBusy(button,true);try{await openMerchant(store.id);}finally{setButtonBusy(button,false);button.disabled=false;}});
-      banner.append(meta,button); container.appendChild(banner);
+      const action=document.createElement('span'); action.className='btn-enter-merchant';
+      action.textContent=['draft','pending'].includes(store.status)?'Preparar':'Gerir';
+      banner.setAttribute('aria-label',action.textContent+' '+store.name);
+      banner.addEventListener('click',async()=>{if(banner.disabled)return;banner.disabled=true;setButtonBusy(banner,true);try{await openMerchant(store.id);}finally{setButtonBusy(banner,false);banner.disabled=false;}});
+      banner.append(meta,action); container.appendChild(banner);
     });
     if(state.phase==='loading'){showSkeleton(byId('profileName'));showSkeleton(byId('profileContact'));showSkeleton(byId('profileAvatar'),'image');}
     settings?.sync();
   }
 
-  function loadAccount() {
-    if(accountPending) return accountPending;
-    accountPending=performLoadAccount().finally(()=>{accountPending=null;});
-    return accountPending;
+  const accountReads=createAccountRequests(state,performLoadAccount);
+  const loadAccount=accountReads.load;
+  function ensureAccountLoaded() {
+    const pending=accountReads.pending();
+    if(pending) return pending;
+    if(state.user&&state.phase==='ready') return Promise.resolve();
+    return loadAccount();
   }
-  async function performLoadAccount() {
-    const request=++state.accountRequest;
+  async function performLoadAccount(request) {
     try {
-      const { data:{session},error:sessionError }=await platform.auth.getSession();
-      if(sessionError) throw sessionError;
-      if(!session) {
+      const user=await verifiedAccountIdentity(platform);
+      if(request!==state.accountRequest)return;
+      if(!user) {
         if(request!==state.accountRequest) return;
         state.user=null;state.access=null; state.profile=null;state.phase='guest'; state.stores=[]; renderProfile();
         if(!view.hidden) closeMerchant();
         return;
       }
-      const {data:{user},error}=await platform.auth.getUser();
-      if(error) throw error;
-      if (!user || request!==state.accountRequest) return;
       const accepted=await ensureAccountTerms(platform, async()=>{
         const result=await platform.auth.signOut({scope:'local'});
         if(result.error)throw result.error;
@@ -98,34 +102,7 @@ export function setupMerchant(hooks) {
     }
   }
 
-  byId('profileLoginForm').addEventListener('submit',async event=>{
-    event.preventDefault();
-    const button=byId('btnAccountSignIn');
-    if(button.disabled)return;
-    if(!navigator.onLine){
-      message('accountLoginError','Sem ligação à internet. Liga-te e tenta novamente.');
-      return;
-    }
-    button.disabled=true;
-    setButtonBusy(button,true);
-    message('accountLoginError','');
-    try {
-      const identity=signInIdentity(byId('accountIdentity').value);
-      const {error}=await platform.auth.signInWithPassword({...identity,password:byId('accountPassword').value});
-      if(error) throw error;
-      byId('accountPassword').value='';
-      if(accountPending) await accountPending;
-      await loadAccount();
-    } catch(error) {
-      const value=error.code==='invalid_credentials' ? 'Telefone, email ou palavra-passe incorrectos.' : error.code==='email_not_confirmed' ? 'Abre o e-mail de confirmação e toca no link antes de entrar.' : error.message?.startsWith('Indica') ? error.message : 'Não foi possível entrar. Verifica os dados e a ligação.';
-      message('accountLoginError',value);
-    } finally { setButtonBusy(button,false);button.disabled=false; }
-  });
-  byId('btnShowAccountPassword').addEventListener('click',()=>{
-    const input=byId('accountPassword'); const visible=input.type==='password'; input.type=visible?'text':'password';
-    byId('btnShowAccountPassword').setAttribute('aria-pressed',String(visible));
-    byId('btnShowAccountPassword').setAttribute('aria-label',visible?'Ocultar palavra-passe':'Mostrar palavra-passe');
-  });
+  bindAccountAuth({platform,catalogueConfig,loadAccount,waitForAccount:accountReads.pending,message});
   bindSignOut(() => platform.auth.signOut({scope:'local'}), () => {
     ++state.accountRequest; state.user=null;state.access=null;state.profile=null;state.phase='guest'; state.stores=[];settings?.clear();settings?.close(true); closeMerchant(false);purgeMerchant(); renderProfile();
   });
@@ -134,8 +111,8 @@ export function setupMerchant(hooks) {
   const clearLocalSession=()=>dialog.showModal();
   byId('btnClearLocalData').addEventListener('click',clearLocalSession);
   byId('btnCancelLocalClear').addEventListener('click',()=>dialog.close());
-  byId('btnConfirmLocalClear').addEventListener('click',()=>{
-    try { hooks.clearLocalData(); dialog.close(); renderProfile(); message('settingsScreenNotice','Dados locais limpos.'); }
+  byId('btnConfirmLocalClear').addEventListener('click',async()=>{
+    try { await hooks.clearLocalData(); dialog.close(); renderProfile(); message('settingsScreenNotice','Dados locais limpos.'); }
     catch { dialog.close(); message('settingsScreenNotice','Não foi possível limpar os dados neste dispositivo.'); }
   });
   window.clearLocalSession=clearLocalSession;
@@ -168,19 +145,20 @@ export function setupMerchant(hooks) {
     text('merchantMetricsTime',''); text('merchantCatalogCount','');
     for(const id of ['kpiStoreViews','kpiWhatsAppClicks','kpiProductsCount']) showSkeleton(byId(id),'metric');
     try {
-      const [products,metrics]=await Promise.all([fetchProducts(store.id),platform.rpc('kg_merchant_metrics',{p_store_id:store.id})]);
+      const [products,metrics]=await Promise.all([fetchProducts(store.id),pilotMetricsEnabled ? platform.rpc('kg_merchant_metrics',{p_store_id:store.id}) : Promise.resolve({data:null,error:null})]);
       if(request!==state.panelRequest || view.hidden) return;
       state.products=products;
       text('merchantCatalogCount',formatter.format(products.length)+' artigos');
-      if(metrics.error){for(const id of ['kpiStoreViews','kpiWhatsAppClicks','kpiProductsCount'])text(id,'—');message('merchantFeedback','Não foi possível carregar os indicadores.');}
+      if(!pilotMetricsEnabled){text('kpiStoreViews','—');text('kpiWhatsAppClicks','—');text('kpiProductsCount',formatter.format(products.filter(p=>p.status==='published').length));text('merchantMetricsTime','Medição indisponível no piloto');}
+      else if(metrics.error){for(const id of ['kpiStoreViews','kpiWhatsAppClicks','kpiProductsCount'])text(id,'—');message('merchantFeedback','Não foi possível carregar os indicadores.');}
       else {
         text('kpiStoreViews',formatter.format(metrics.data.store_views));
         text('kpiWhatsAppClicks',formatter.format(metrics.data.whatsapp_clicks));
         text('kpiProductsCount',formatter.format(metrics.data.active_products));
-        text('merchantMetricsTime','Actualizado agora');
+        text('merchantMetricsTime','Atualizado agora');
       }
       renderCatalog();
-    } catch { if(request===state.panelRequest && !view.hidden) { for(const id of ['kpiStoreViews','kpiWhatsAppClicks','kpiProductsCount'])text(id,'—');emptyCatalog('Não foi possível carregar o catálogo. Usa Actualizar catálogo para tentar novamente.');message('merchantFeedback','Verifica a ligação à Internet.'); } }
+    } catch { if(request===state.panelRequest && !view.hidden) { for(const id of ['kpiStoreViews','kpiWhatsAppClicks','kpiProductsCount'])text(id,'—');emptyCatalog('Não foi possível carregar o catálogo. Usa Atualizar catálogo para tentar novamente.');message('merchantFeedback','Verifica a ligação à Internet.'); } }
     finally { if(request===state.panelRequest){setButtonBusy(byId('btnRefreshMerchant'),false);byId('btnRefreshMerchant').disabled=false;} }
   }
 
@@ -223,7 +201,7 @@ export function setupMerchant(hooks) {
         if(state.store?.id!==currentStore || view.hidden) return;
         await loadMerchantData(); showFeedback('Alteração guardada.');
       } catch(e) {
-        error.textContent=committed ? 'Alteração guardada. Não foi possível actualizar a vista; recarrega o catálogo.' : e.code==='40001'?'O artigo foi alterado noutra sessão. Actualiza o catálogo antes de guardar.':'Não foi possível guardar. A alteração não foi aplicada.';
+        error.textContent=committed ? 'Alteração guardada. Não foi possível atualizar a vista; recarrega o catálogo.' : e.code==='40001'?'O artigo foi alterado noutra sessão. Atualiza o catálogo antes de guardar.':'Não foi possível guardar. A alteração não foi aplicada.';
         error.hidden=false;
       } finally {
         input.disabled=stock.disabled=state.store?.status!=='approved';save.disabled=false;setButtonBusy(save,false);save.textContent='Guardar';
@@ -302,9 +280,11 @@ export function setupMerchant(hooks) {
   settings=setupSettings({savedProducts:hooks.savedProducts,renderProductCard:hooks.renderProductCard,getAccount:()=>state,loadAccount,openSubscreen:hooks.openSubscreen,closeSubscreen:hooks.closeSubscreen,navigate:hooks.navigate});
   platform.auth.onAuthStateChange((event,session)=>{
   // O arranque já lê a sessão. O evento inicial não invalida essa leitura.
-  if(event==='INITIAL_SESSION') return;
-  ++state.accountRequest;if(event==='SIGNED_OUT'||(state.user&&session?.user?.id!==state.user.id)){state.user=null;state.access=null;state.profile=null;state.phase='guest';state.stores=[];settings.clear();settings.close(true);closeMerchant(false);purgeMerchant();renderProfile();}setTimeout(async()=>{if(accountPending)await accountPending;await loadAccount();if(event==='PASSWORD_RECOVERY')settings.recovery();},0);});
+  const change=observeAccountSession(event,session,state.user?.id);
+  if(change.initial) return;
+  if(change.invalidate) ++state.accountRequest;
+  if(change.reset){state.user=null;state.access=null;state.profile=null;state.phase='guest';state.stores=[];settings.clear();settings.close(true);closeMerchant(false);purgeMerchant();renderProfile();}setTimeout(async()=>{if(change.invalidate)await loadAccount();else if(event==='USER_UPDATED'||event==='PASSWORD_RECOVERY'){const pending=accountReads.pending();if(pending)await pending;await loadAccount();}else{await accountReads.refreshIfStale();}if(event==='PASSWORD_RECOVERY'){const userId=consumePasswordRecovery();if(userId) await settings.recovery(userId);}},0);});
   window.addEventListener('kamby:cart-updated',renderProfile);
   renderProfile(); loadAccount();
-  return { renderProfile, loadAccount, open:openMerchant, close:closeMerchant, isOpen:()=>!view.hidden, settings };
+  return { renderProfile, loadAccount, ensureAccountLoaded, open:openMerchant, close:closeMerchant, isOpen:()=>!view.hidden, currentRoute:()=>!view.hidden&&state.store?'#lojista/'+encodeURIComponent(state.store.id):null, settings };
 }

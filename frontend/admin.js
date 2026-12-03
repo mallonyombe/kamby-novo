@@ -1,3 +1,4 @@
+import {pilotMetricsEnabled} from './analytics.js';
 import {promotionPriceAt} from './catalogue-promotions.js';
 import {bindSidebar,sidebarToggleIcon} from './panel-sidebar.js';
 import {enableModalDismiss, requestModalDismiss, protectModalEdits} from './modal-dismiss.js';
@@ -29,7 +30,7 @@ function state(node,title,copy,retry,tone='neutral',actionLabel='Tentar novament
   const panel=el('div','state-panel');
   panel.dataset.tone=tone;
   const message=el('div');
-  message.setAttribute('role','status');
+  message.setAttribute('role',tone==='error'?'alert':'status');
   message.append(el('h2','',title));
   if(copy)message.append(el('p','',copy));
   panel.append(message);
@@ -44,7 +45,7 @@ function loadFailure(node,error,retry,subject='os dados'){
   }else if(!navigator.onLine){
     state(node,'Sem ligação','Volta a ligar-te à internet para continuar.',retry,'warning');
   }else{
-    state(node,'Não foi possível carregar '+subject,'Tenta novamente daqui a pouco.',retry,'error');
+    state(node,'Não foi possível carregar '+subject,'Verifica a ligação e tenta novamente.',retry,'error');
   }
 }
 async function rpc(name,args){const {data,error}=await platform.rpc(name,args);if(error)throw error;return data;}
@@ -302,7 +303,7 @@ async function overview(main,request){
   const snapshot=el('section','overview-snapshot');
   const counts=el('dl','overview-metric-grid');
   for(const [key,label,permission] of [
-    ['stores','Lojas activas','stores.read'],
+    ['stores','Lojas ativas','stores.read'],
     ['products','Produtos públicos','products.read']
   ]){
     if(!can(permission))continue;
@@ -313,7 +314,7 @@ async function overview(main,request){
   if(counts.childElementCount){
     snapshot.append(el('h2','section-heading','Catálogo'),counts);
     if(data.as_of){
-      const updatedAt=el('time','caption','Actualizado '+date(data.as_of));
+      const updatedAt=el('time','caption','Atualizado '+date(data.as_of));
       updatedAt.dateTime=data.as_of;
       snapshot.append(updatedAt);
     }
@@ -325,13 +326,32 @@ async function overview(main,request){
   if(can('analytics.read')){
     const link=el('a','overview-activity');
     link.href='#analytics';
-    link.append(el('span','','Ver actividade'));
+    link.append(el('span','','Ver atividade'));
     link.insertAdjacentHTML('beforeend',icon('next'));
     main.append(link);
   }
   if(!main.childElementCount)state(main,'Sem indicadores disponíveis','');
 }
-const configs={stores:{title:'Lojas',search:'Pesquisar por nome',filters:[['','Todas'],['draft','Em preparação'],['approved','Activas'],['suspended','Suspensas'],['trash','Eliminadas']],empty:'Nenhuma loja encontrada'},products:{title:'Produtos',search:'Pesquisar produto',filters:[['','Todos'],['published','Publicados'],['draft','Rascunhos'],['archived','Arquivados']],empty:'Nenhum produto encontrado'},users:{title:'Utilizadores',search:'Pesquisar por nome',empty:'Nenhuma conta encontrada'},categories:{title:'Categorias',search:'Pesquisar categorias',filters:[['','Todas'],['active','Activas'],['inactive','Por activar']],empty:'Nenhuma categoria encontrada'},moderation:{title:'Moderação',search:'Pesquisar denúncia',filters:[['open','Novas'],['resolved','Resolvidas'],['dismissed','Arquivadas'],['','Todas']],empty:'Sem denúncias nesta fila'},system:{title:'Auditoria',search:'Pesquisar alterações',empty:'Sem eventos encontrados'}};
+const configs={stores:{title:'Lojas',search:'Pesquisar por nome',filters:[['','Todas'],['draft','Em preparação'],['approved','Ativas'],['suspended','Suspensas'],['trash','Eliminadas']],empty:'Nenhuma loja encontrada'},products:{title:'Produtos',search:'Pesquisar produto',filters:[['','Todos'],['published','Publicados'],['draft','Rascunhos'],['archived','Arquivados']],empty:'Nenhum produto encontrado'},users:{title:'Utilizadores',search:'Pesquisar por nome',empty:'Nenhuma conta encontrada'},categories:{title:'Categorias',search:'Pesquisar categorias',filters:[['active','Ativas'],['inactive','Inativas'],['','Todas']],empty:'Nenhuma categoria encontrada'},moderation:{title:'Moderação',search:'Pesquisar denúncia',filters:[['open','Novas'],['resolved','Resolvidas'],['dismissed','Arquivadas'],['','Todas']],empty:'Sem denúncias nesta fila'},system:{title:'Auditoria',search:'Pesquisar alterações',empty:'Sem eventos encontrados'}};
+const adminListColumns={
+ stores:['','Loja e responsável','Estado',''],
+ products:['','Produto','Preço','Estado','Loja',''],
+ 'products-without-store':['','Produto','Preço','Estado',''],
+ users:['','Utilizador','Perfil',''],
+ categories:['Categoria',''],
+ moderation:['Denúncia','Estado','Data','Ação'],
+ system:['Alteração','Data',''],
+ 'related-stores':['','Loja','Estado','Acesso'],
+ members:['','Responsável','Acesso desde']
+};
+function adminListHeading(area,variant=area){
+ const columns=adminListColumns[variant];
+ if(!columns)return null;
+ const heading=el('div','admin-list-heading admin-list-heading--'+variant);
+ heading.setAttribute('aria-hidden','true');
+ for(const label of columns)heading.append(el('span','',label));
+ return heading;
+}
 function stateFilter(choices, current, onApply) {
   const trigger=listIcon('filter','Filtros');
   trigger.setAttribute('aria-haspopup','dialog');
@@ -361,42 +381,30 @@ function stateFilter(choices, current, onApply) {
   };
   return trigger;
 }
-async function listing(main,area,request){const cfg=configs[area];let q=listSettings.get(area)?.q||'',offset=0,total=0,fetchVersion=0,filter=sessionStorage.getItem('kamby:admin-filter:'+area)??listSettings.get(area)?.filter??cfg.filters?.[0][0]??'';sessionStorage.removeItem('kamby:admin-filter:'+area);const search=el('label','search-field');search.innerHTML=icon('search');const input=el('input');input.type='search';input.placeholder=cfg.search;input.setAttribute('aria-label',cfg.search);input.value=q;search.append(input);const toolbar=el('div','toolbar');toolbar.append(search);const list=el('div','data-list'),meta=el('p','list-meta'),more=button('Mais resultados','secondary load-more',()=>load(true));more.hidden=true;
+async function listing(main,area,request){const cfg=configs[area];let q=listSettings.get(area)?.q||'',offset=0,total=0,fetchVersion=0,filter=sessionStorage.getItem('kamby:admin-filter:'+area)??listSettings.get(area)?.filter??cfg.filters?.[0][0]??'';sessionStorage.removeItem('kamby:admin-filter:'+area);const search=el('label','search-field');search.innerHTML=icon('search');const input=el('input');input.type='search';input.placeholder=cfg.search;input.setAttribute('aria-label',cfg.search);input.value=q;search.append(input);const toolbar=el('div','toolbar');toolbar.append(search);const list=el('div','data-list admin-data-list admin-data-list--'+area),meta=el('p','list-meta'),more=button('Mais resultados','secondary load-more',()=>load(true));more.hidden=true;
  const actions=el('div','kamby-list-actions');
  const categoryList=area==='categories';
  toolbar.id='adminSearchPanel';
  toolbar.classList.add('kamby-search-panel');
  main.replaceChildren(toolbar);
- if(categoryList){
-  const tabs=el('div','filter-tabs category-filters');
-  tabs.setAttribute('role','group');
-  tabs.setAttribute('aria-label','Estado das categorias');
-  for(const [value,label] of cfg.filters){
-   const tab=button(label,'',()=>{
-    clearTimeout(timer);
-    filter=value;
-    for(const choice of tabs.children)choice.setAttribute('aria-pressed',String(choice===tab));
-    void load();
-   });
-   tab.setAttribute('aria-pressed',String(value===filter));
-   tabs.append(tab);
-  }
-  main.append(tabs);
- }else{
-  const searchButton=listIcon('search','Pesquisar');
-  actions.append(searchButton);
-  toolbar.hidden=!q;
-  bindListSearch(searchButton,toolbar,input);
-  if(cfg.filters){
-   actions.append(stateFilter(cfg.filters,filter,value=>{
-    clearTimeout(timer);
-    filter=value;
-    load();
-   }));
-  }
+ const searchButton=listIcon('search','Pesquisar');
+ actions.append(searchButton);
+ toolbar.hidden=!q;
+ bindListSearch(searchButton,toolbar,input);
+ if(cfg.filters){
+  actions.append(stateFilter(cfg.filters,filter,value=>{
+   clearTimeout(timer);
+   filter=value;
+   load();
+  }));
  }
  $('#adminPrimaryActions').replaceChildren(actions);
- main.append(meta,list,more);
+ input.name='query';
+ input.autocomplete='off';
+ meta.setAttribute('role','status');
+ meta.setAttribute('aria-live','polite');
+ meta.setAttribute('aria-atomic','true');
+ main.append(meta,adminListHeading(area),list,more);
  let timer;input.oninput=()=>{clearTimeout(timer);q=input.value.trim();fetchVersion++;timer=setTimeout(()=>load(),250);};
  async function load(append=false){const n=++fetchVersion;if(!append)offset=0;const finish=beginAdminLoad(list);more.disabled=true;list.setAttribute('aria-busy','true');try{listSettings.set(area,{q,filter});const data=await read(area,{p_query:q,p_state:filter,p_offset:offset});if(n!==fetchVersion||request!==revision)return;total=data.total;
  let rows=data.rows;
@@ -408,26 +416,14 @@ async function listing(main,area,request){const cfg=configs[area];let q=listSett
  let group=append&&categoryList?list.lastElementChild:null;
  for(const row of rows){
   if(!categoryList){list.append(renderRow(area,row));continue;}
-  const label=row.catalogue_group||'Outras categorias';
+  const label=filter==='active'||row.is_preconfigured?'Categorias':row.catalogue_group||'Outras categorias';
   if(group?.dataset.categoryGroup!==label){
    group=el('section','category-group');
    group.dataset.categoryGroup=label;
    group.append(el('h2','category-group-title',label));
    list.append(group);
   }
-  group.append(categoryRow(row,async active=>{
-   if(request!==revision||!filter||filter===(active?'active':'inactive'))return;
-   const visibleRows=[...list.querySelectorAll('.category-row')];
-   const focused=document.activeElement?.closest('.category-row');
-   const index=visibleRows.indexOf(focused);
-   const next=visibleRows[index+1]?.dataset.categoryId;
-   await load();
-   if(focused?.dataset.categoryId===row.id&&request===revision){
-    const refreshedRows=[...list.querySelectorAll('.category-row')];
-    const replacement=refreshedRows.find(item=>item.dataset.categoryId===next)||refreshedRows.at(-1);
-    (replacement?.querySelector('.category-switch')||input).focus({preventScroll:true});
-   }
-  }));
+  group.append(categoryRow(row));
  }
  offset+=data.rows.length;meta.textContent=total+' '+(area==='stores'?(total===1?'loja encontrada':'lojas encontradas'):(total===1?'resultado':'resultados'));if(!offset)state(list,cfg.empty,q?'Ajusta a pesquisa ou os filtros.':'');more.hidden=offset>=total; }catch(e){if(n===fetchVersion&&request===revision){if(append)feedback(adminError(e));else {meta.textContent='';more.hidden=true;loadFailure(list,e,()=>load(),area==='moderation'?'as denúncias':'a lista');}}}finally{if(n===fetchVersion){more.disabled=false;finish();}}}await load();}
 function renderRow(area,row){
@@ -435,15 +431,17 @@ function renderRow(area,row){
  if(area==='products'){
    return productRow(row);
  }
- if(area==='stores'){storeNames.set(row.id,row.name);const b=button('','store-row',()=>{location.hash='stores/'+row.id;});const mark=el('span','store-mark');mark.innerHTML=icon('store');const text=el('div');text.append(el('p','row-title',row.name),el('p','row-sub',(row.merchant_name||'Responsável por atribuir')+' · '+row.product_count+' produtos'));b.append(mark,text,status(row.status),el('span','chevron','›'));return b;}
+ if(area==='stores'){storeNames.set(row.id,row.name);const b=button('','store-row',()=>{location.hash='stores/'+row.id;});const mark=storePhoto(row,'avatar');mark.classList.add('store-mark');const text=el('div');text.append(el('p','row-title',row.name),el('p','row-sub',(row.merchant_name||'Responsável por atribuir')+' · '+row.product_count+' produtos'));b.append(mark,text,status(row.status),el('span','chevron','›'));return b;}
  const n=el('article','simple-row'),top=el('div','simple-row-top');top.append(el('p','row-title',row.title||row.display_name||row.name||row.action||(row.target_type==='store'?'Denúncia de loja':'Denúncia de produto')));if(row.status)top.append(status(row.status));n.append(top);
  if(area==='users'){
    const seller=Boolean(row.seller_active||row.stores);
    const card=button('', 'store-row',()=>{location.hash='users/'+row.id;});
    const mark=el('span','store-mark');mark.innerHTML=icon('users');
-   const copy=el('span');copy.append(el('span','row-title',row.display_name),el('span','row-sub',sellerStateLabel(row,seller)));
+   const copy=el('span');copy.append(el('span','row-title',row.display_name));
+   const account=el('span','status admin-user-state',sellerStateLabel(row,seller));
+   account.dataset.state=row.seller_state||'customer';
    const next=el('span','chevron');next.innerHTML=icon('next');
-   card.append(mark,copy,next);
+   card.append(mark,copy,account,next);
    return card;
  }
  if(area==='moderation'){
@@ -570,24 +568,28 @@ function auditRow(event,actorName='',localHistory=false){
 
 function auditTitle(action=''){
   const exact={
-    'admin.store.identity':'Dados da loja actualizados',
+    'admin.store.identity':'Dados da loja atualizados',
     'admin.store.access':'Acesso à loja alterado',
     'admin.store.decision':'Estado da loja alterado',
     'store.updated':'Dados da loja alterados',
-    'admin.user.seller_activated':'Modo vendedor activado','store.created':'Loja criada','store.published':'Loja publicada',
+    'admin.user.seller_ativated':'Modo vendedor ativado','store.created':'Loja criada','store.published':'Loja publicada',
     'store.suspended':'Loja suspensa','store.unpublished':'Loja retirada do catálogo'
   };
   if(exact[action])return exact[action];
   const entity=action.includes('variant')?'Variante':action.includes('product')?'Produto':action.includes('store')?'Loja':action.includes('report')?'Denúncia':'Registo';
-  const verb=/delete|remove/.test(action)?'removido':/insert|creat/.test(action)?'criado':'actualizado';
+  const verb=/delete|remove/.test(action)?'removido':/insert|creat/.test(action)?'criado':'atualizado';
   return entity+' '+(entity==='Loja'||entity==='Variante'||entity==='Denúncia'?verb.replace(/o$/,'a'):verb);
 }
 
 function storePhoto(store,kind){
   const frame=el('span','admin-store-photo '+kind);
-  frame.append(el('span','',kind==='avatar'?initials(store.name):''));
+  const placeholder=el('span');
+  if(kind==='avatar')placeholder.innerHTML=icon('store');
+  frame.append(placeholder);
   const image=el('img');
   image.alt='';
+  image.width=kind==='avatar'?72:680;
+  image.height=kind==='avatar'?72:200;
   image.hidden=true;
   image.onload=()=>image.hidden=false;
   image.onerror=()=>image.hidden=true;
@@ -646,7 +648,7 @@ async function storeDetail(main,id,request,section){
     if(can('stores.decide')){
      const operation=store.deleted_at?'restore':'trash';
      const action=button(store.deleted_at?'Restaurar loja':'Mover para a lixeira','secondary',async()=>{
-      if(!await confirmAction(store.deleted_at?'Restaurar loja?':'Mover loja para a lixeira?',store.deleted_at?'A loja volta encerrada até ser reactivada.':'A loja sai do catálogo público e pode ser restaurada.','Confirmar'))return;
+      if(!await confirmAction(store.deleted_at?'Restaurar loja?':'Mover loja para a lixeira?',store.deleted_at?'A loja volta encerrada até ser reativada.':'A loja sai do catálogo público e pode ser restaurada.','Confirmar'))return;
       action.disabled=true;
       try{await rpc('kg_admin_store_bin',{p_store_id:id,p_action:operation,p_name:store.name,p_expected_updated_at:store.updated_at});readCache.clear();feedback(store.deleted_at?'Loja restaurada.':'Loja movida para a lixeira.');await route();}
       catch(error){feedback(adminError(error));}finally{action.disabled=false;}
@@ -659,7 +661,7 @@ async function storeDetail(main,id,request,section){
       const options=button('Gerir estado da loja','quiet',()=>{
         const sheet=dialog('Estado da loja',storeStates[store.status]);
         for(const next of decisions){
-          const label={approved:'Reactivar loja',suspended:'Suspender loja',closed:'Encerrar loja',rejected:'Recusar loja',draft:'Reabrir como rascunho'}[next];
+          const label={approved:'Reativar loja',suspended:'Suspender loja',closed:'Encerrar loja',rejected:'Recusar loja',draft:'Reabrir como rascunho'}[next];
           sheet.append(button(label,'store-section-link',()=>{
             sheet.close();
             writeDialog(store,'decision',{status:next},label,next==='approved'
@@ -683,15 +685,22 @@ async function storeDetail(main,id,request,section){
   }
   if(section==='acessos'){
     if(!can('stores.access'))return state(content,'Sem acesso','Sem permissão para gerir responsáveis.');
-    for(const member of data.members.filter(member=>member.active)){
+    const activeMembers=data.members.filter(member=>member.active);
+    if(!activeMembers.length){
+      content.append(el('p','muted','Sem responsável ativo.'));
+      return;
+    }
+    const members=el('div','data-list admin-data-list admin-data-list--members');
+    content.append(adminListHeading('members'),members);
+    for(const member of activeMembers){
       const row=el('a','member-row');row.href='#users/'+member.user_id;
       const avatar=el('span','entity-avatar',initials(member.display_name||''));
-      row.append(avatar,el('span','row-title',member.display_name||'Responsável'),el('span','row-sub',member.joined_at?'Desde '+date(member.joined_at):'Responsável activo'));
+      row.append(avatar,el('span','row-title',member.display_name||'Responsável'),el('span','row-sub',member.joined_at?'Desde '+date(member.joined_at):'Responsável ativo'));
       if(member.has_photo)platform.storage.from('kg-profile-photos').createSignedUrl(member.user_id+'/avatar',300).then(({data})=>{if(data?.signedUrl&&avatar.isConnected){const image=el('img');image.alt='';image.src=data.signedUrl;avatar.replaceChildren(image);}});
 
-      content.append(row);
+      row.classList.add('admin-member-row');
+      members.append(row);
     }
-    if(!data.members.some(member=>member.active))content.append(el('p','muted','Sem responsável activo.'));
     return;
   }
   if(section==='historico'){
@@ -737,10 +746,10 @@ async function storeDetail(main,id,request,section){
       context.closest('.admin-subbar').classList.add('has-list-filters');
       context.replaceChildren(actions);
     }else content.append(actions);
-    const list=el('div');
+    const list=el('div','data-list admin-data-list admin-data-list--products admin-data-list--products-without-store');
     const more=button('Mais produtos','secondary load-more',()=>load(true));
     more.hidden=true;
-    content.append(tools,list,more);
+    content.append(tools,adminListHeading('products','products-without-store'),list,more);
     async function load(append=false){
       const current=++generation;
       if(!append)offset=0;
@@ -754,7 +763,7 @@ async function storeDetail(main,id,request,section){
         if(error)throw error;
         if(current!==generation||request!==revision)return;
         if(!append)list.replaceChildren();
-        for(const product of products)list.append(productRow(product));
+        for(const product of products)list.append(productRow(product,false));
         offset+=products.length;
         more.hidden=offset>=count;
         if(!offset)list.append(el('p','muted','Sem produtos neste filtro.'));
@@ -789,7 +798,7 @@ function currentAdminPrice(product,variants){
   return (new Set(prices).size>1?'Desde ':'')+money(minimum);
 }
 
-function productRow(product){
+function productRow(product,includeStore=true){
   const row=button('','admin-product-row',async()=>{
     const session=sessionVersion;
     const request=revision;
@@ -817,11 +826,12 @@ function productRow(product){
   photo.append(img);
   const copy=el('span','product-row-copy');
   const variants=(product.variants||[]).filter(variant=>variant.active!==false);
-  copy.append(el('strong','',product.title),el('span','row-sub',currentAdminPrice(product,variants)));
-  copy.append(el('span','row-sub',({published:'Publicado',draft:'Rascunho',archived:'Arquivado'})[product.status]||''));
-  if(product.store_name)copy.append(el('span','row-sub',product.store_name));
-  if(product.moderation_status==='blocked')copy.append(el('span','row-sub','Produto oculto pela moderação'));
-  row.append(photo,copy);
+  copy.append(el('strong','',product.title));
+  const price=el('span','admin-product-price',currentAdminPrice(product,variants));
+  const productState=el('span','admin-product-state',product.moderation_status==='blocked'?'Oculto pela moderação':({published:'Publicado',draft:'Rascunho',archived:'Arquivado'})[product.status]||'—');
+  const store=el('span','admin-product-store',product.store_name||'—');
+  store.hidden=!includeStore;
+  row.append(photo,copy,price,productState,store);
   const arrow=el('span','chevron');
   arrow.innerHTML=icon('next');
   row.append(arrow);
@@ -859,7 +869,7 @@ function openProduct(product){
     const control=button(label,'secondary',async()=>{
      if(!await confirmAction(label+'?',product.title,'Confirmar'))return;
      control.disabled=true;setButtonBusy(control,true);
-     try{await rpc('kg_admin_product_action',{p_id:product.id,p_action:action,p_expected:product.updated_at});sheet.close();readCache.clear();feedback('Produto actualizado.');await route();}
+     try{await rpc('kg_admin_product_action',{p_id:product.id,p_action:action,p_expected:product.updated_at});sheet.close();readCache.clear();feedback('Produto atualizado.');await route();}
      catch(failure){error.textContent=adminError(failure);}
      finally{control.disabled=false;setButtonBusy(control,false);}
     });controls.append(control);
@@ -869,7 +879,7 @@ function openProduct(product){
      if(remove.disabled)return;
      remove.disabled=true;
      try{
-      if(!await confirmAction('Eliminar produto?', '«'+product.title+'» será removido do catálogo. Esta acção é definitiva.', 'Eliminar'))return;
+      if(!await confirmAction('Eliminar produto?', '«'+product.title+'» será removido do catálogo. Esta ação é definitiva.', 'Eliminar'))return;
       setButtonBusy(remove,true);
       await rpc('kg_admin_delete_product',{p_id:product.id,p_expected:product.updated_at});
       sheet.close();
@@ -888,59 +898,21 @@ function openProduct(product){
 }
 
 function dialog(title,copy){const d=el('dialog','admin-dialog'),h=el('h2','',title);h.id='adminDialogTitle';d.setAttribute('aria-labelledby',h.id);d.append(h);if(copy)d.append(el('p','dialog-impact',copy));d.addEventListener('close',()=>d.remove());document.body.append(d);return d;}
-function categoryRow(row,onChange){
+function categoryRow(row){
  const entry=el('article','category-row');
  entry.dataset.categoryId=row.id;
  const link=el('a','category-link');
  link.href='#categories/'+row.id;
  const copy=el('span');
  copy.append(el('span','row-title',row.name));
- if(row.products>0){
-  const summary=formatCount(row.products)+(row.products===1?' produto':' produtos');
-  copy.append(el('span','row-sub',summary));
- }
+ const summary=[
+  row.stores&&formatCount(row.stores)+' '+(row.stores===1?'loja':'lojas'),
+  row.products&&formatCount(row.products)+' '+(row.products===1?'produto':'produtos')
+ ].filter(Boolean).join(' · ');
+ copy.append(el('span','row-sub',summary||'Sem lojas ou produtos associados'));
  link.append(copy);
  link.insertAdjacentHTML('beforeend',icon('next'));
  entry.append(link);
-
- if(!can('stores.write')){
-  entry.append(el('span','row-sub',row.is_active?'Activa':'Por activar'));
-  return entry;
- }
-
- let active=row.is_active;
- let pending=false;
- const version=sessionVersion;
- const control=button('','category-switch',async()=>{
-  if(pending)return;
-  pending=true;
-  control.setAttribute('aria-disabled','true');
-  setButtonBusy(control,true);
-  try{
-   active=await rpc('kg_set_category_active',{p_id:row.id,p_expected:active,p_active:!active});
-   if(version!==sessionVersion)return;
-   readCache.clear();
-   control.setAttribute('aria-checked',String(active));
-   if(entry.isConnected){
-    feedback(active?'Categoria activada.':'Categoria desactivada.');
-    await onChange(active);
-   }
-  }catch(failure){
-   if(version!==sessionVersion||!entry.isConnected)return;
-   feedback(failure.code==='23503'?'Move os produtos para outra categoria antes de desactivar esta.':adminError(failure));
-  }finally{
-   pending=false;
-   control.removeAttribute('aria-disabled');
-   setButtonBusy(control,false);
-  }
- });
- control.setAttribute('role','switch');
- control.setAttribute('aria-label','Disponibilidade de '+row.name);
- control.setAttribute('aria-checked',String(active));
- const track=el('span','category-switch-track');
- track.setAttribute('aria-hidden','true');
- control.append(track);
- entry.append(control);
  return entry;
 }
 function openSignOutDialog(){
@@ -1019,7 +991,7 @@ async function writeDialog(store,operation,document,title,copy){
    error.textContent=adminError(failure);
    if(failure.code==='40001'){
     submit.hidden=true;
-    actions.append(button('Actualizar ficha','secondary',()=>{sheet.close();route();}));
+    actions.append(button('Atualizar ficha','secondary',()=>{sheet.close();route();}));
    }
   }finally{submit.disabled=cancel.disabled=false;setButtonBusy(submit,false);}
  };
@@ -1028,7 +1000,7 @@ async function writeDialog(store,operation,document,title,copy){
 }
 function sellerStateLabel(row,seller){
  const labels={
-   customer:'Cliente',activated:'Modo vendedor activo',preparing:'Loja em preparação',
+   customer:'Cliente',ativated:'Modo vendedor ativo',preparing:'Loja em preparação',
    public:'Loja pública',paused:'Atendimento pausado',suspended:'Loja suspensa',closed:'Loja encerrada'
  };
  return labels[row.seller_state]||(seller?'Vendedor':'Cliente');
@@ -1055,22 +1027,23 @@ async function entityDetail(main,area,id,request){
   if(item.location)field('Localização',item.location);
   field('Conta criada',date(item.created_at));
   if(item.last_sign_in_at)field('Último início de sessão',date(item.last_sign_in_at));
-  field('Modo vendedor',data.seller_active||data.total?'Activado':'Cliente');
+  field('Modo vendedor',data.seller_active||data.total?'Ativado':'Cliente');
   main.append(fields);
   if(!data.seller_active&&!data.total&&can('stores.access')){
-   main.append(button('Activar modo vendedor','secondary',()=>openUserCard(item,false)));
+   main.append(button('Ativar modo vendedor','secondary',()=>openUserCard(item,false)));
   }
  }else{
-  field('Estado',item.is_active?'Activa':'Inactiva');
+  if(item.catalogue_group)field('Grupo',item.catalogue_group);
+  field('Lojas associadas',formatCount(item.store_count));
   main.append(fields);
-  if(!data.total&&!item.catalogue_group&&can('stores.write')){
+  if(!data.total&&!Number(item.store_count)&&!item.is_preconfigured&&can('stores.write')){
    const remove=button('Eliminar categoria','quiet',async()=>{
     if(remove.disabled)return;
     remove.disabled=true;
     try{
-     if(!await confirmAction('Eliminar categoria?', '«'+item.name+'» será eliminada de todas as lojas. Esta acção é definitiva.', 'Eliminar'))return;
+     if(!await confirmAction('Eliminar categoria?', '«'+item.name+'» será eliminada do catálogo da plataforma. Esta ação não pode ser anulada.', 'Eliminar'))return;
      setButtonBusy(remove,true);
-     const query=platform.from('kg_categories').delete().eq('id',id).eq('name',item.name).eq('is_active',item.is_active);
+     const query=platform.from('kg_categories').delete().eq('id',id).eq('name',item.name);
      const {data:deleted,error:failure}=await (item.variant_axis?query.eq('variant_axis',item.variant_axis):query.is('variant_axis',null)).select('id').maybeSingle();
      if(failure)throw failure;
      if(!deleted)throw {code:'40001'};
@@ -1079,7 +1052,7 @@ async function entityDetail(main,area,id,request){
      feedback('Categoria eliminada.');
      location.hash='categories';
     }catch(failure){
-     feedback(failure.code==='23503'?'Move os produtos para outra categoria antes de eliminar esta.':adminError(failure));
+     feedback(failure.code==='23503'?'Remove as associações a lojas e produtos antes de eliminar esta categoria.':adminError(failure));
     }finally{
      remove.disabled=false;
      setButtonBusy(remove,false);
@@ -1088,15 +1061,24 @@ async function entityDetail(main,area,id,request){
    main.append(remove);
   }
  }
- main.append(el('h2','entity-section-title',area==='users'?'Lojas associadas':'Produtos nesta categoria'));
- const list=el('div','data-list'),more=button('Mais resultados','secondary',()=>load());
- main.append(list,more);
+ const relatedTitle=area==='users'?'Lojas associadas':'Produtos nesta categoria';
+ main.append(el('h2','entity-section-title',relatedTitle));
+ const emptyCopy=area==='users'?'Sem lojas associadas.':'Sem produtos nesta categoria.';
+ if(data.total===0&&!data.rows.length){
+  main.append(el('p','muted',emptyCopy));
+  return;
+ }
+ const relatedList=area==='users'?'related-stores':'products-without-store';
+ const list=el('div','data-list admin-data-list admin-data-list--'+relatedList),more=button('Mais resultados','secondary',()=>load());
+ more.hidden=true;
+ main.append(adminListHeading(relatedList==='related-stores'?'related-stores':'products',relatedList),list,more);
  function paint(rows){
   for(const row of rows){
    if(area==='users'){
-    const link=el('a','store-row');link.href='#stores/'+row.id;
-    link.append(el('span','row-title',row.name),status(row.status),el('span','row-sub',row.active?'Acesso activo':'Acesso revogado'));list.append(link);
-   }else list.append(renderRow('products',row));
+    const link=el('a','store-row admin-related-store-row');link.href='#stores/'+row.id;
+    const photo=storePhoto(row,'avatar');photo.classList.add('store-mark');
+    link.append(photo,el('span','row-title',row.name),status(row.status),el('span','row-sub',row.active?'Acesso ativo':'Acesso revogado'));list.append(link);
+   }else list.append(productRow(row,false));
   }
  }
  async function load(){
@@ -1112,7 +1094,10 @@ async function entityDetail(main,area,id,request){
  const rows=area==='categories'?await loadProductPreviews(data.rows):data.rows;
  if(request!==revision)return;
  paint(rows);offset=rows.length;more.hidden=offset>=data.total;
- if(!rows.length)list.append(el('p','muted',area==='users'?'Sem lojas associadas.':'Sem produtos nesta categoria.'));
+ if(!rows.length){
+  more.hidden=true;
+  state(list,'Não foi possível carregar os resultados','Tenta novamente.',()=>route(),'error','Atualizar ficha');
+ }
 }
 function openUserCard(row,seller){
  const sheet=dialog(row.display_name,sellerStateLabel(row,seller));
@@ -1121,27 +1106,27 @@ function openUserCard(row,seller){
  const close=button('Fechar','quiet',()=>sheet.close());
  actions.append(close);
  if(!seller&&can('stores.access')){
-  const activate=button('Activar modo vendedor','primary',async()=>{
-   if(activate.disabled)return;
-   activate.disabled=true;
+  const ativate=button('Ativar modo vendedor','primary',async()=>{
+   if(ativate.disabled)return;
+   ativate.disabled=true;
    close.disabled=true;
-   setButtonBusy(activate,true);
+   setButtonBusy(ativate,true);
    try{
-    await rpc('kg_admin_activate_seller',{p_user_id:row.id});
+    await rpc('kg_admin_ativate_seller',{p_user_id:row.id});
     sheet.close();
-    feedback('Modo vendedor activo.');
+    feedback('Modo vendedor ativo.');
     await route();
    }catch(failure){error.textContent=adminError(failure);}
    finally{
-    activate.disabled=false;
+    ativate.disabled=false;
     close.disabled=false;
-    setButtonBusy(activate,false);
+    setButtonBusy(ativate,false);
    }
   });
   const error=el('p','field-error');
   error.setAttribute('role','alert');
   sheet.append(error);
-  actions.append(activate);
+  actions.append(ativate);
  }
  sheet.append(actions);
  sheet.showModal();
@@ -1165,12 +1150,12 @@ async function renderAudience(section,days,isCurrent){
     const values=el('dl');
     for(const [key,label] of [
       ['sessions','Sessões'],
-      ['active_devices','Dispositivos activos'],
+      ['active_devices','Dispositivos ativos'],
       ['returning_devices','Recorrentes']
     ])addMetric(values,label,data[key]);
     const help=el('details','audit-details');
     help.append(el('summary','','Como são medidos'),
-      el('p','caption','Uma sessão termina após 30 minutos sem actividade. Os dispositivos activos e recorrentes contam navegadores neste período. Recorrentes têm pelo menos duas sessões.'));
+      el('p','caption','Uma sessão termina após 30 minutos sem atividade. Os dispositivos ativos e recorrentes contam navegadores neste período. Recorrentes têm pelo menos duas sessões.'));
     section.replaceChildren(el('h2','','Utilização do Kamby'),values);
     if(data.started_at)section.append(el('p','caption','Recolha desde '+date(data.started_at)));
     section.append(help);
@@ -1234,8 +1219,13 @@ function dailyTrafficTable(rows){
 }
 
 async function analytics(main,request){
+  if(!pilotMetricsEnabled){
+    $('#adminPrimaryActions')?.replaceChildren();
+    main.replaceChildren(el('p','queue-empty','Medição indisponível nesta fase piloto.'));
+    return;
+  }
   const select=el('select','filter-select admin-period-select');
-  select.setAttribute('aria-label','Período de actividade');
+  select.setAttribute('aria-label','Período de atividade');
   for(const days of [7,30])select.append(new Option(days+' dias',days));
   const actions=$('#adminPrimaryActions');
   if(actions)actions.replaceChildren(select);
@@ -1255,7 +1245,7 @@ async function analytics(main,request){
       if(!current())return;
       const rows=data.rows;
       if(!Array.isArray(rows)||rows.some(row=>!/^\d{4}-\d{2}-\d{2}$/.test(row.day)||!isCount(row.views)||!isCount(row.contacts))){
-        throw new Error('Dados de actividade inválidos');
+        throw new Error('Dados de atividade inválidos');
       }
       if(!rows.length){
         state(traffic,'Sem dados para este período','');
@@ -1265,10 +1255,10 @@ async function analytics(main,request){
       for(const [key,label] of trafficMetrics)addMetric(totals,label,rows.reduce((sum,day)=>sum+day[key],0));
       traffic.replaceChildren(totals);
       if(rows.some(row=>row.views>0||row.contacts>0))traffic.append(trafficChart(rows));
-      else traffic.append(el('p','queue-empty','Sem actividade no período.'));
+      else traffic.append(el('p','queue-empty','Sem atividade no período.'));
       traffic.append(dailyTrafficTable(rows));
     }catch(error){
-      if(current())loadFailure(traffic,error,load,'a actividade');
+      if(current())loadFailure(traffic,error,load,'a atividade');
     }finally{
       finish();
       await audienceLoad;
@@ -1310,12 +1300,12 @@ async function mfa(version){
         await navigator.clipboard.writeText(secret);
         if(current())result.textContent='Chave copiada.';
       }catch{
-        if(current())result.textContent='Mantém o dedo sobre a chave para a seleccionar e copiar.';
+        if(current())result.textContent='Mantém o dedo sobre a chave para a selecionar e copiar.';
       }
     });
     manual.append(
       el('h2','','Chave de configuração'),
-      el('p','muted','Na app autenticadora, escolhe introduzir uma chave, dá-lhe o nome Kamby e selecciona a opção baseada no tempo.'),
+      el('p','muted','Na app autenticadora, escolhe introduzir uma chave, dá-lhe o nome Kamby e seleciona a opção baseada no tempo.'),
       key,copy,result,
       el('p','muted','Volta aqui e introduz o código de seis dígitos que a app mostrar.')
     );

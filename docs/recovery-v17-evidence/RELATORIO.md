@@ -1,0 +1,34 @@
+# Kamby Recovery & Stabilisation — R17
+
+Base: Kamby-Recovery-Stabilisation-R16-final.zip (SHA-256 eff3a264cbd25edde2f5fd04674d5d00ff08559c946c791876299e2b8dd92f11). Extracção independente. Consultados AGENTS.md, product/00–06 e os documentos CORRECTION-BRIEF, MERCHANT-WORKSPACE, PRODUCT-CREATION e REVIEW-END-TO-END. Prioridade aos princípios P18, P25, P28, P29, P38 e P39; preservar o aspecto normal, login, marca e contratos. Trabalho local, sem agentes independentes, publicação, alterações remotas ou dependências novas.
+
+## 1. Colour Engineering
+- O indicador de filtros activos em list-controls.css usava o laranja literal indirectamente via token da marca (#FF7A00 no comprador/lojista), com contraste inferior a 3:1 sobre branco. Reutilização de --ui-selection (claro #a84900, escuro #ffac66). A medição CSS no Chromium confirma a mudança nos temas explícitos e auto escuro. O rótulo acessível existente “(ativos)” mantém-se.
+- A regra local de foco deixa de depender da cor decorativa e passa a --ui-focus. No fixture, a cascata já produzia um foco contrastante na R16; não alegamos que esse foco estivesse invisível. Em forced-colors, o foco e o indicador utilizam Highlight, com borda para o indicador. Não alterados os valores canónicos nem a marca. Os botões de lista reutilizam --ui-target.
+
+## 2. Typography Engineering
+- Cartão de produto: título 14 px -> .875rem, loja 12 px -> .75rem, prefixo e preço anterior 11 px -> .6875rem, desconto 11 px -> .6875rem, preço clamp(.75rem,3.3vw,1rem). Mantidos pesos e tamanho normal de referência. A linha do preço anterior passa a ser proporcional e tabular, com quebra de texto; título aceita palavras longas.
+- A referência de fonte de 32 px simulou preferência tipográfica de 200% (não zoom integral do navegador). O título passa efectivamente a 28 px; preço anterior e prefixo a 22 px. A escala fluida do preço não equivale exactamente a duplicar cada tamanho em todas as larguras. Não se declara conformidade integral com WCAG 1.4.4/1.4.10.
+
+## 3. Component Engineering
+- Os dois botões do cartão e as colunas da grelha usam --ui-target (44 px). Sem novo componente. Num viewport de 320 px, o fixture tinha 36 px para o preço; agora reserva 124 px, colocando os dois botões na segunda linha quando a largura interna do footer é <=8.5rem. Em 390 e 1040 px com fonte base 16 px, mantém as colunas anteriores, 71 e 141 px no mesmo ensaio. As posições mudam intencionalmente apenas quando a largura relativa é insuficiente.
+- Em cartões muito estreitos relativamente ao tamanho de letra (<=5rem no contentor), o título deixa de ter corte de duas linhas; nome da loja pode quebrar, e o rótulo promocional/esgotado deixa de ser uma sobreposição e ocupa espaço no fluxo. Não há nova animação nem novo texto. O limite relativo é decisão de engenharia, validada nos cenários medidos, não regra oficial da Apple. Navegadores sem suporte a container queries conservam a grelha original; validação em Android/iOS antigos pendente. Preços longos em larguras intermédias ainda podem quebrar em várias linhas, mas não se alterou a disposição padrão sem justificação.
+
+## 4. Accessibility Engineering
+- Escape num campo de pesquisa de lista deixa de fechar o painel durante composição IME; se já estiver oculto, não o reabre; se estiver aberto, consome o evento, fecha e restitui foco ao botão. Preservação da pesquisa do lojista e limpeza no gestor mantidas. Testes Node executam bindListSearch real com EventTarget simulado.
+- Foco de 2 px e os três tipos de alvo 44 x 44 px foram medidos no Chromium com Tab real. O estado activo mantém nome acessível. Contraste elevado testado por forced-colors e tema automático escuro, não por leitor de ecrã ou dispositivo físico.
+
+## 5. Referências consultadas
+- Apple HIG: https://developer.apple.com/design/human-interface-guidelines/color ; https://developer.apple.com/design/human-interface-guidelines/typography ; https://developer.apple.com/design/human-interface-guidelines/buttons ; https://developer.apple.com/design/human-interface-guidelines/accessibility
+- W3C WCAG 2.2: https://www.w3.org/TR/WCAG22/ ; contraste https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html ; alvos https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum ; reflow https://www.w3.org/WAI/WCAG22/Understanding/reflow.html . WCAG 2.5.8 AA define 24 CSS px com excepções; 44 px é o requisito interno Kamby, não o mínimo AA.
+- Baymard: https://baymard.com/blog/form-design ; https://baymard.com/blog/names-accessibility ; https://baymard.com/blog/roles-accessibility . Referência para nomes, funções e clareza; não se alteraram formulários aprovados.
+- Refactoring UI: https://refactoringui.com/ (material público sobre hierarquia e contraste; livro integral não consultado).
+
+## 6. Evidências
+- R16 final 382/382. Testes novos 12: red 2/12 (10 falhados, incluindo verificações estruturais de requisitos ausentes), green 12/12. Suite final 394/394, sem skip. SQL/PGlite 45 PASS; API DELETE real NOT_RUN. Build 47 recursos essenciais, 538 KiB pré-cache, exit 0.
+- QA CSS real por Playwright Chromium: 24 capturas (antes/depois, 320/390/1040, claro/escuro, fonte 16/32 px), seis combinações comparadas com os critérios de aceitação e verificações suplementares de forced-colors e auto dark. Utiliza CSS real injectado directamente e markup sintético fiel à estrutura do cartão, com dados fictícios, sem navegação, rede ou autenticação. Não é captura da aplicação integral. Os logs, PNGs e metrics.json estão na pasta component-browser. Teste reproduzível com python tests/recovery-r17-component-browser.py --base ZIP --output DIR (Playwright/Chromium externos ao projecto).
+- Verificação completa por tests/recovery-browser.py falhou em Page.goto com ERR_BLOCKED_BY_ADMINISTRATOR antes da primeira tela. Não verificados: jornada real, todos os estados de cada tela, zoom integral 200%, leitores de ecrã, gestos, safe areas e foco não obscurecido por overlays. Conformidade WCAG 2.2 AA global não certificada.
+
+## 7. Integridade e pendências
+- Só três fontes modificadas: frontend/product-card.css, frontend/list-controls.css e frontend/list-controls.js. 16/18 CSS, 80/80 Supabase, 69/69 testes/fixtures anteriores intactos. Nenhum ficheiro de origem eliminado. HTML/login/logótipo/lockfile intactos; dist regenerada. Dois novos ficheiros de teste. Inventário SHA-256 e diff anexos. Sem novas cores/tokens; pesquisa de aliases antigos sem ocorrências de uso.
+- Reparei, não mexi: tipografia em px e foco/contraste em outras superfícies (painéis, editor, formulários e PDP), espaçamento de 8 px entre todos os alvos, consistência dos pesos de letra, truncamento de textos em contextos largos, suporte antigo de container queries. Alterações globais precisam de auditoria por superfície, não de substituição mecânica. Não declarar a fase integralmente concluída.

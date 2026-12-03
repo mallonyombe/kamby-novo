@@ -4,10 +4,32 @@
   --ui-input: #efeff2;
   --ui-text: #141619;
   --ui-secondary: #636a75;
+  --ui-muted: #69717d;
+  --ui-chip: #e9ecef;
+  --ui-glass-header: rgba(255,255,255,.85);
+  --ui-glass-navbar: rgba(255,255,255,.88);
   --ui-line: #00000012;
   --ui-selection: #a84900;
   --ui-focus: #a84900;
+  --ui-success: #267353;
+  --ui-store-open: #267353;
+  --ui-success-surface: rgba(38,115,83,.12);
+  --ui-danger: #c52a40;
+  --ui-attention: #955700;
   --ui-target: 44px;
+  /* Feedback uses an intentionally dark, high-contrast surface in both themes. */
+  --ui-feedback-success-background: #1b392e;
+  --ui-feedback-success-ink: #f0fff6;
+  --ui-feedback-success-accent: #7fdaa9;
+  --ui-feedback-error-background: #501d28;
+  --ui-feedback-error-ink: #fff1f2;
+  --ui-feedback-error-accent: #ff9caa;
+  --ui-feedback-info-background: #24384c;
+  --ui-feedback-info-ink: #f3f9ff;
+  --ui-feedback-info-accent: #9acbff;
+  --ui-feedback-warning-background: #4b3518;
+  --ui-feedback-warning-ink: #fff6e7;
+  --ui-feedback-warning-accent: #ffcc85;
   --store-cover-background:
     radial-gradient(ellipse at 108% 0%, #f8658b 0%, transparent 57%),
     radial-gradient(ellipse at 24% 116%, #d14776 0%, transparent 64%),
@@ -21,9 +43,18 @@
   --ui-input: #2b2b30;
   --ui-text: #f5f5f7;
   --ui-secondary: #b1b1ba;
+  --ui-muted: #a1a1ad;
+  --ui-chip: #303036;
+  --ui-glass-header: rgba(17,17,19,.85);
+  --ui-glass-navbar: rgba(29,29,32,.9);
   --ui-line: #ffffff1a;
   --ui-selection: #ffac66;
   --ui-focus: #ffac66;
+  --ui-success: #6cd99b;
+  --ui-store-open: #74D99E;
+  --ui-success-surface: rgba(108,217,155,.16);
+  --ui-danger: #ff8080;
+  --ui-attention: #ffbd71;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -33,9 +64,18 @@
     --ui-input: #2b2b30;
     --ui-text: #f5f5f7;
     --ui-secondary: #b1b1ba;
+    --ui-muted: #a1a1ad;
+    --ui-chip: #303036;
+    --ui-glass-header: rgba(17,17,19,.85);
+    --ui-glass-navbar: rgba(29,29,32,.9);
     --ui-line: #ffffff1a;
     --ui-selection: #ffac66;
     --ui-focus: #ffac66;
+    --ui-success: #6cd99b;
+    --ui-store-open: #74D99E;
+    --ui-success-surface: rgba(108,217,155,.16);
+    --ui-danger: #ff8080;
+    --ui-attention: #ffbd71;
   }
 }
 

@@ -33,11 +33,12 @@ export function openSellerSetup({platform,store,userId,isCurrent,onReady,onClose
   const panel=el('div','seller-setup-step');
   if(step){
    const progress=el('ol','seller-progress');
-   progress.setAttribute('aria-label','Configuração da loja');
-   for(const [i,label] of ['Termos','A tua loja'].entries()){
+   const steps=store ? ['Termos'] : ['Termos','A tua loja'];
+   progress.setAttribute('aria-label',`Etapa ${step} de ${steps.length}: configuração da loja`);
+   for(const [i,label] of steps.entries()){
     const item=el('li','',label);
     if(i===step-1)item.setAttribute('aria-current','step');
-    else if(i<step-1)item.dataset.done='true';
+    else if(i<step-1){item.dataset.done='true';item.setAttribute('aria-label',label+' — concluído');}
     progress.append(item);
    }
    panel.append(progress);
@@ -93,8 +94,12 @@ export function openSellerSetup({platform,store,userId,isCurrent,onReady,onClose
   phone.autocomplete='tel';
   name.value=draft.values?.name||'';
   phone.value=draft.values?.phone||'';
-  draft.save(name.value,phone.value);
-  form.oninput=()=>draft.save(name.value,phone.value);
+  function persistDraft(){
+   if(!dialog.open||!isCurrent()||finished)return;
+   draft.save(name.value,phone.value);
+  }
+  form.oninput=persistDraft;
+  form.onchange=persistDraft;
   const error=alert();
   const submit=action('Criar rascunho');
   submit.type='submit';

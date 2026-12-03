@@ -37,7 +37,7 @@
   window.fetch=async (input,options={})=>{
     const url=new URL(input instanceof Request?input.url:input,location.href);
     if (url.origin===location.origin) return original(input, options);
-    if (url.hostname!=='wbjhhkjriqeloiinvbii.supabase.co') throw Error('Unexpected origin in QA: '+url.origin);
+    if (url.hostname!=='kamby-fixture.invalid') throw Error('Unexpected origin in QA: '+url.origin);
     const resource=url.pathname.split('/').pop(), q=url.searchParams;
     let args={};
     if(options.body) args=JSON.parse(options.body);

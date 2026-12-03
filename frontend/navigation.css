@@ -8,14 +8,12 @@
   --nav-inset: 16px;
   --nav-max-width: 680px;
   --nav-search-height: 56px;
-  --nav-background: rgba(255, 255, 255, .85);
 }
 
 @media (min-width: 960px) { :root { --nav-max-width: 1040px; } }
-@media (prefers-color-scheme: dark) { :root { --nav-background: rgba(14, 16, 19, .85); } }
 
 .kamby-header, .page-header, .pdp-top-bar, .search-results-header, .subscreen-header {
-  background: var(--nav-background);
+  background: var(--ui-glass-header);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 0;

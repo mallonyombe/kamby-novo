@@ -13,16 +13,16 @@ test('todas as áreas administrativas principais usam o cabeçalho com menu',()=
   assert.doesNotMatch(admin,/main\.replaceChildren\(heading\('Visão geral'\)\)/);
 });
 
-test('o vendedor troca título, navegação e acções no mesmo cabeçalho',()=>{
-  assert.match(merchant,/resumo:'Resumo',produtos:'Produtos',loja:'Loja',actividade:'Actividade'/);
+test('o vendedor troca título, navegação e ações no mesmo cabeçalho',()=>{
+  assert.match(merchant,/resumo:'Resumo',produtos:'Produtos',loja:'Loja',actividade:'Atividade'/);
   assert.match(merchant,/backToProfile\.hidden=false/);
   assert.doesNotMatch(merchant,/merchantHistoryBack|merchantHistory/);
   assert.doesNotMatch(merchant,/merchantNavigationDrawer/);
   assert.match(merchant,/productActions\.hidden=next!=='produtos'/);
 });
 
-test('resumo, produtos e actividade não repetem o título no corpo',()=>{
+test('resumo, produtos e atividade não repetem o título no corpo',()=>{
   assert.doesNotMatch(summary,/<h2>Resumo<\/h2>/);
   assert.doesNotMatch(merchant,/<h2>Produtos<\/h2>/);
-  assert.doesNotMatch(merchant,/<h2>Actividade<\/h2>/);
+  assert.doesNotMatch(merchant,/<h2>Atividade<\/h2>/);
 });

@@ -5,8 +5,8 @@
 #viewSearchResults .search-results-form {height:44px;min-height:44px;margin-top:0;border-radius:12px;}
 #viewSearchResults .search-result-controls {display:flex;align-items:center;gap:8px;margin:8px 0 16px;}
 #viewSearchResults .search-tabs-row {display:flex;flex:1;gap:20px;padding:0;background:none;border:0;border-radius:0;}
-#viewSearchResults .search-tab-btn {flex:none;min-height:44px;padding:0 2px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--text-secondary);font-size:14px;}
-#viewSearchResults .search-tab-btn[aria-selected="true"] {border-bottom-color:var(--text-main);background:none;color:var(--text-main);}
+#viewSearchResults .search-tab-btn {flex:none;min-height:44px;padding:0 2px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--ui-secondary);font-size:14px;}
+#viewSearchResults .search-tab-btn[aria-selected="true"] {border-bottom-color:var(--ui-text);background:none;color:var(--ui-text);}
 #viewSearchResults .search-tools {margin:0;}
 #viewSearchResults .search-filter-action {width:44px;height:44px;min-height:44px;padding:0;justify-content:center;border:0;background:none;border-radius:12px;}
 #viewSearchResults .search-zero-box {padding:40px 16px;gap:12px;}
@@ -23,6 +23,8 @@
 
 #viewStoreCart .store-cart-body {margin-top:0;}
 
+html:has(body[data-view="perfil"]) {scrollbar-width:none;}
+html:has(body[data-view="perfil"])::-webkit-scrollbar {display:none;}
 #viewProfile { padding-bottom:calc(88px + var(--safe-bottom)); }
 #viewProfile #profileAvatar,.settings-photo-editor .profile-avatar {
   width:64px;height:64px;aspect-ratio:1;flex:none;overflow:hidden;
@@ -60,7 +62,7 @@
 .photo-preview-frame { display:grid;place-items:center;margin-top:16px; }
 .photo-preview-frame img { display:block;width:min(160px,100%);aspect-ratio:1;border-radius:50%;object-fit:cover; }
 .photo-preview-dialog[data-framing="cover"] img { width:100%;aspect-ratio:2.35;border-radius:12px; }
-#accountSignOutError:not([hidden]) { color:var(--text-main);border-inline-start:2px solid var(--kamby-brand-primary);padding-inline-start:8px; }
+#accountSignOutError:not([hidden]) { color:var(--ui-text);border-inline-start:2px solid var(--kamby-brand-primary);padding-inline-start:8px; }
 
 #viewSettingsSubscreen.account-screen .settings-subscreen-body {
   width:min(100%,420px);margin-inline:auto;padding-inline:20px;
@@ -91,7 +93,7 @@
   background:var(--ui-input);color:var(--ui-secondary);box-shadow:none;cursor:default;
 }
 .account-screen .settings-form { gap:12px; }
-.account-screen .settings-field input { background:var(--bg-input); }
+.account-screen .settings-field input { background:var(--ui-input); }
 .account-screen :is(button, input, a):focus-visible { outline:2px solid var(--ui-focus);outline-offset:3px; }
 .registration-answers { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-block-start:12px; }
 .registration-answer {

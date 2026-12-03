@@ -5,14 +5,15 @@ const fixture=function(){
  const user={id:'qa-admin',aud:'authenticated',role:'authenticated',email:'admin@example.invalid',app_metadata:{provider:'email'},user_metadata:{}};const token='eyJhbGciOiJIUzI1NiJ9.'+btoa(JSON.stringify({sub:user.id,role:'authenticated',aud:'authenticated',aal:'aal2',exp:Math.floor(Date.now()/1000)+3600}))+'.local-only';const session={access_token:token,refresh_token:'local-only',token_type:'bearer',expires_at:Math.floor(Date.now()/1000)+3600,user};
  const memory=new Map(),storage={getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,String(v)),removeItem:k=>memory.delete(k)};Object.defineProperty(window,'localStorage',{value:storage});Object.defineProperty(window,'sessionStorage',{value:{...storage}});storage.setItem('kamby:account',JSON.stringify(session));
  const permissions=['overview.read','stores.read','stores.write','stores.decide','stores.access','products.read','users.read','categories.read','moderation.read','analytics.read','system.read'];
- const stores=[{id:'82040807-07b8-4d39-a188-6f36259da1e1',name:'Casa & Estilo',status:'approved',location:'Chongoene · Centro',whatsapp_e164:'+258841234567',merchant_name:'Amélia Mondlane',product_count:5,description:'Artigos para casa e para o dia a dia.',created_at:now(),updated_at:now()},{id:'92040807-07b8-4d39-a188-6f36259da1e1',name:'Mercearia do Bairro',status:'pending',location:'Chongoene · Bairro da Escola',whatsapp_e164:'+258841234567',merchant_name:'Jorge Macamo',product_count:4,created_at:now(),updated_at:now()}];
- if(mode==='empty')stores.length=0;const events=[],members=[{user_id:'11111111-1111-4111-8111-111111111111',display_name:'Amélia Mondlane',active:true}];
+ const stores=[{id:'82040807-07b8-4d39-a188-6f36259da1e1',name:'Casa & Estilo',status:'approved',is_test:true,location:'Chongoene · Centro',whatsapp_e164:'+258841234567',merchant_name:'Amélia Mondlane',product_count:5,description:'Artigos para casa e para o dia a dia.',created_at:now(),updated_at:now()},{id:'92040807-07b8-4d39-a188-6f36259da1e1',name:'Mercearia do Bairro',status:'pending',location:'Chongoene · Bairro da Escola',whatsapp_e164:'+258841234567',merchant_name:'Jorge Macamo',product_count:4,created_at:now(),updated_at:now()}];
+ if(mode==='empty')stores.length=0; const events=[],members=[{user_id:'11111111-1111-4111-8111-111111111111',display_name:'Amélia Mondlane',active:true,joined_at:now(),created_at:now()}];
  const categories=[
-  {id:'c1',name:'Casa & Decoração',products:1,is_active:true},
-  {id:'c2',name:'Água',products:0,is_active:false,catalogue_group:'Alimentação e bebidas',variant_axis:'volume'},
-  {id:'c3',name:'Sapatos',products:0,is_active:false,catalogue_group:'Moda e calçado',variant_axis:'shoe_size'},
-  {id:'c4',name:'Roupa feminina',products:0,is_active:false,catalogue_group:'Moda e calçado',variant_axis:'apparel_size'}
+  {id:'c1',name:'Alimentação e bebidas',products:1,is_active:true,is_preconfigured:true},
+  {id:'c2',name:'Casa e jardim',products:0,is_active:true,is_preconfigured:true},
+  {id:'c3',name:'Moda e calçado',products:0,is_active:true,is_preconfigured:true},
+  {id:'c4',name:'Tecnologia',products:0,is_active:true,is_preconfigured:true}
  ];
+  const products=[{id:'p1',title:'Ovos frescos',store_id:stores[0]?.id,store_name:stores[0]?.name,status:'published',moderation_status:'allowed',price_minor:67500,category_id:'c1',category_name:'Alimentação e bebidas',image_url:null,images:[],variants:[],created_at:now()}];
  const searchKey=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
  const reports=mode==='report'?[{id:'qa-report',reason:'Informação do catálogo por confirmar.',target_type:'store',target_id:stores[0].id,status:'open',created_at:now()}]:[];
  const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}}),original=fetch.bind(window);
@@ -34,7 +35,23 @@ if(path.endsWith('/rpc/kg_admin_context'))return mode==='denied'?json({code:'425
  }
  if(path.endsWith('/rpc/kg_admin_detail')&&args.p_kind==='categories'){
   const category=categories.find(row=>row.id===args.p_id);
-  return category?json({record:category,total:category.products,rows:[]}):json({code:'P0002'},404);
+  const rows=products.filter(row=>row.category_id===category?.id);
+  return category?json({record:category,total:rows.length,rows:rows.slice(args.p_offset||0,(args.p_offset||0)+30)}):json({code:'P0002'},404);
+ }
+ if(path.endsWith('/rpc/kg_admin_detail')&&args.p_kind==='users'){
+  const member=members.find(row=>row.user_id===args.p_id);
+  const related=member?.active?[{...stores[0],active:true}]:[];
+  return member?json({record:{id:member.user_id,display_name:member.display_name,created_at:member.created_at},seller_active:related.length>0,total:related.length,rows:related.slice(args.p_offset||0,(args.p_offset||0)+30)}):json({code:'P0002'},404);
+ }
+ if(path==='/rest/v1/kg_products'){
+  const selected=url.searchParams.get('id')||'';
+  const ids=selected.match(/^in\.\((.*)\)$/)?.[1]?.split(',')||[];
+  let rows=ids.length?products.filter(row=>ids.includes(row.id)):products;
+  const storeId=url.searchParams.get('store_id')||'';
+  if(storeId.startsWith('eq.'))rows=rows.filter(row=>row.store_id===storeId.slice(3));
+  const productStatus=url.searchParams.get('status')||'';
+  if(productStatus.startsWith('eq.'))rows=rows.filter(row=>row.status===productStatus.slice(3));
+  return json(rows);
  }
  if(path.endsWith('/rpc/kg_admin_read')){if(mode==='error')return json({code:'XX000',message:'Service unavailable'},500);if(mode==='loading')return new Promise(()=>{});const area=args.p_area;if(area==='overview')return json({stores:stores.filter(s=>s.status==='approved').length,pending:stores.filter(s=>s.status==='pending').length,products:5,reports:reports.filter(r=>r.status==='open').length,as_of:now()});if(area==='moderation'){const rows=reports.filter(r=>!args.p_state||r.status===args.p_state);return json({rows,total:rows.length});}if(area==='stores'){const rows=stores.filter(s=>(!args.p_state||s.status===args.p_state)&&(!args.p_query||s.name.toLowerCase().includes(args.p_query.toLowerCase())));return json({rows,total:rows.length,as_of:now()});}if(area==='store'){const store=stores.find(s=>s.id===args.p_store_id);return store?json({store,members,products:[{id:'p1',title:'Caneca de cerâmica',price_minor:67500,status:'published',moderation_status:'allowed'}],reports:[],history:events,categories:[],as_of:now()}):json({code:'P0002'},404);}if(area==='users')return json({rows:[{id:members[0].user_id,display_name:members[0].display_name,stores:1,created_at:now()}],total:1});if(area==='products')return json({rows:[{id:'p1',title:'Caneca de cerâmica',store_name:stores[0]?.name,price_minor:67500,status:'published',moderation_status:'allowed',category_name:'Casa & Decoração'}],total:1});if(area==='categories'){
   const matches=categories.filter(row=>(!args.p_state||row.is_active===(args.p_state==='active'))

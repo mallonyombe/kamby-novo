@@ -16,9 +16,13 @@ function loadInvite({storage = new Map(), installed = false} = {}) {
     nodes.set(id, {addEventListener: (_, handler) => buttons.set(id, handler)});
   }
   const analytics = [];
+  const registrations = [];
   runInNewContext(source, {
     document: {querySelector: selector => nodes.get(selector)},
-    navigator: {},
+    navigator: {serviceWorker: {register: (...args) => {
+      registrations.push(args);
+      return Promise.resolve();
+    }}},
     localStorage: {getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value)},
     matchMedia: () => ({matches: installed, addEventListener() {}}),
     window: {addEventListener: (event, handler) => listeners.set(event, handler)},
@@ -26,7 +30,7 @@ function loadInvite({storage = new Map(), installed = false} = {}) {
   });
   let promptCalls = 0;
   return {
-    invite, analytics, storage,
+    invite, analytics, registrations, storage,
     browserReady(outcome = 'accepted') {
       listeners.get('beforeinstallprompt')({
         preventDefault() {},
@@ -72,4 +76,12 @@ test('PWA never offers installation to the already installed app', () => {
   const page = loadInvite({installed: true});
   page.browserReady();
   assert.equal(page.invite.hidden, true);
+});
+
+test('PWA registers its worker without using a cached worker script', () => {
+  const page = loadInvite();
+  assert.equal(page.registrations.length, 1);
+  assert.equal(page.registrations[0][0], './sw.js');
+  assert.equal(page.registrations[0][1].scope, './');
+  assert.equal(page.registrations[0][1].updateViaCache, 'none');
 });

@@ -119,8 +119,8 @@
   }
 
   .merchant-workspace .mw-sidebar {
-    top: var(--kamby-bar-height, 56px);
-    min-height: calc(100dvh - var(--kamby-bar-height, 56px));
+    top: 0;
+    min-height: 100dvh;
     height: auto;
     padding: 12px;
     gap: 20px;

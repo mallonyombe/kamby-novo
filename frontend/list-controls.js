@@ -26,8 +26,9 @@ export function bindListSearch(trigger, panel, input, {preserveQuery=false}={}) 
   trigger.focus();
  };
  input.addEventListener('keydown', event => {
-  if (event.key === 'Escape') {
+  if (event.key === 'Escape' && !event.isComposing && !panel.hidden) {
    event.preventDefault();
+   event.stopPropagation();
    trigger.click();
   }
  });
@@ -37,5 +38,5 @@ export function paintFilterIcon(button, active) {
  button.classList.toggle('kamby-filter-active', Boolean(active));
  const label = button.dataset.filterLabel || button.getAttribute('aria-label');
  button.dataset.filterLabel = label;
- button.setAttribute('aria-label', active ? label + ' (activos)' : label);
+ button.setAttribute('aria-label', active ? label + ' (ativos)' : label);
 }

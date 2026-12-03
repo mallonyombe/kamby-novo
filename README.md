@@ -1,3 +1,9 @@
+# Entrada obrigatória — Pilot Handoff
+
+Lê [00-ABRIR-PRIMEIRO.md](00-ABRIR-PRIMEIRO.md) e [o guia do agente](docs/release-handoff/01-GUIA-DO-AGENTE.md). A fonte não contém credenciais activas; `npm run build` exige o novo destino autorizado. `npm run build:fixture` não é publicação. As instruções anteriores abaixo são histórico de arquitectura e não autorizam operações remotas. Os ficheiros `supabase/migrations/` agora destinam-se exclusivamente a uma nova base sem dados. Analytics e marketing foram suspensos no piloto.
+
+---
+
 # Kamby · Orbion Technology
 
 Frontend incremental orientado pelos ficheiros e pedidos do titular: catálogo público, lojas e montras, pesquisa Produtos/Lojas, carrinho por loja, Definições e Espaço do Lojista. Os cabeçalhos partilham `frontend/navigation.css`; o cabeçalho principal apresenta Kamby.

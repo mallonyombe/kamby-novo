@@ -1,3 +1,7 @@
+# Prioridade desta entrega — nova conta Supabase (obrigatório)
+
+Antes de qualquer acção, lê `00-ABRIR-PRIMEIRO.md` e `docs/release-handoff/01-GUIA-DO-AGENTE.md`. O titular solicitou migração **para uma conta nova**; a conta anterior nunca é um fallback. Não publiques, não contrates um plano, não uses `db reset --remote` e não executes comandos históricos. A revisão local conserva as políticas comerciais, mas desactiva medição opcional/marketing por decisão de escopo do piloto. Não modificar identidade visual, nem afirmar PASS sem evidência. Esta secção prevalece sobre referências históricas de deploy. Não executar `supabase/migration-archive/`.
+
 # Kamby — Constituição de trabalho para agentes de IA
 
 Substitui o `AGENTS.md` anterior. Lê este ficheiro inteiro antes de tocar em qualquer coisa. Se algo aqui contradiz o teu instinto, este ficheiro ganha.
@@ -109,3 +113,8 @@ Não verifiquei: (honesto)
 Reparei, não mexi: (lista)
 Perguntas: (se houver)
 ```
+
+
+## Protecção de regressões — Kamby Recovery & Stabilisation
+
+A entrada da conta aprovada é `viewSettingsSubscreen` / `profileLoginForm`. Não reintroduzir `viewLogin`, `login.css` ou um segundo fluxo de autenticação. Preservar a identidade e as funcionalidades comerciais. Mudanças de autenticação devem manter um controlador partilhado pelos editores. Não confundir falha de rede com esquema legado. Nenhuma migração remota nem alteração de dados reais faz parte de testes. Os testes em browser e a autenticação real têm de ser identificados como NOT_RUN se bloqueados; não declarar validação visual sem evidência.

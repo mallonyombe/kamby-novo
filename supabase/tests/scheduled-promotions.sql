@@ -31,6 +31,8 @@ insert into public.kg_stores(id,name,slug,owner_id,status,whatsapp_e164) values
 insert into kg_private.store_merchants(store_id,user_id,active) values
   ('98000000-0000-4000-8000-000000000003','98000000-0000-4000-8000-000000000001',true);
 update public.kg_stores set status='approved',is_open=true where slug='loja-promocoes-qa';
+insert into public.kg_store_categories(store_id,category_id)
+select '98000000-0000-4000-8000-000000000003',id from public.kg_categories where slug='alimentacao-e-bebidas';
 
 insert into public.kg_products (id,store_id,category_id,title,price_minor,previous_price_minor,image_url,status)
 select rows.id::uuid,sc.store_id,sc.category_id,rows.title,rows.price,rows.previous,'https://example.invalid/p.jpg','published'

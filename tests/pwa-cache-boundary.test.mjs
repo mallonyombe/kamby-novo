@@ -6,13 +6,15 @@ import { runInNewContext } from 'node:vm';
 const source = await readFile(new URL('../frontend/sw.js', import.meta.url), 'utf8');
 const scope = 'https://example.test/kamby/';
 
-function worker({ buildAssets, cacheControl = 'no-cache' }) {
+function worker({ buildAssets, precacheAssets = buildAssets, cacheControl = 'no-cache' }) {
   const callbacks = new Map();
   const download = [];
   const cached = [];
+  const entries = new Map();
   const runtime = {
     BUILD_VERSION: 'test',
     BUILD_ASSETS: buildAssets,
+    BUILD_PRECACHE_ASSETS: precacheAssets,
     Request,
     Response,
     URL,
@@ -22,8 +24,11 @@ function worker({ buildAssets, cacheControl = 'no-cache' }) {
     },
     caches: {
       open: async () => ({
-        put: async request => { cached.push(request.url); },
-        match: async () => undefined
+        put: async (request, response) => {
+          cached.push(request.url);
+          entries.set(request.url, response.clone());
+        },
+        match: async request => entries.get(typeof request === 'string' ? request : request.url)?.clone()
       })
     },
     self: {
@@ -59,7 +64,8 @@ test('a pré-cache admite apenas o shell e ficheiros estáticos da origem e do �
       'index.html', 'shared/chunk-1.js', 'tema.css',
       'admin.html', 'admin-domain.js', 'api/perfil.js',
       '/outro/ficheiro.css', 'https://another.test/foto.png', 'foto.png?assinatura=1'
-    ]
+    ],
+    precacheAssets: ['index.html', 'shared/chunk-1.js', 'tema.css', 'foto.png']
   });
   await simulation.install();
   assert.deepEqual(simulation.cached, [scope + 'index.html', scope + 'shared/chunk-1.js', scope + 'tema.css']);
@@ -76,7 +82,7 @@ test('uma resposta privada impede a preparação de um novo shell offline', asyn
 });
 
 test('gestão, callbacks de sessão e ficheiros autenticados passam directamente pela rede', async () => {
-  const simulation = worker({buildAssets: ['index.html', 'shared/tema.css']});
+  const simulation = worker({buildAssets: ['index.html', 'shared/tema.css'], precacheAssets: ['index.html']});
   for (const path of ['admin', 'admin.html', 'api/conta', '?code=autorizacao', '?token_hash=recuperacao']) {
     assert.equal(simulation.fetch(path), undefined, path);
   }
@@ -84,4 +90,20 @@ test('gestão, callbacks de sessão e ficheiros autenticados passam directamente
   assert.equal(simulation.fetch('shared/tema.css', {cache: 'no-store'}), undefined);
   assert.ok(simulation.fetch(''));
   await simulation.fetch('');
+});
+
+test('o shell e os recursos usados ficam em cache para as aberturas seguintes', async () => {
+  const simulation = worker({
+    buildAssets: ['index.html', 'app.js', 'lazy.js'],
+    precacheAssets: ['index.html', 'app.js']
+  });
+  await simulation.install();
+  const requestsAfterInstall = simulation.download.length;
+  await simulation.fetch('');
+  await simulation.fetch('app.js');
+  assert.equal(simulation.download.length, requestsAfterInstall);
+  await simulation.fetch('lazy.js');
+  assert.equal(simulation.download.length, requestsAfterInstall + 1);
+  await simulation.fetch('lazy.js');
+  assert.equal(simulation.download.length, requestsAfterInstall + 1);
 });

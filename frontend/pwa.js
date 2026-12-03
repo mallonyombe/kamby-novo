@@ -11,6 +11,7 @@ guideClose?.addEventListener('click', () => guide.close());
 const standalone = matchMedia('(display-mode: standalone)');
 const dismissedKey = 'kamby:install-invite-dismissed';
 let installPrompt;
+let prompting = false;
 let installed = false;
 let dismissed = false;
 
@@ -20,7 +21,7 @@ try {
 
 function reflectInstallation() {
   const hasApp = installed || standalone.matches || navigator.standalone === true;
-  invite.hidden = hasApp || (!installPrompt && !ios) || dismissed;
+  invite.hidden = hasApp || prompting || (!installPrompt && !ios) || dismissed;
 }
 
 function dismissInvite() {
@@ -31,10 +32,11 @@ function dismissInvite() {
 }
 
 async function requestInstallation() {
-  if (invite.hidden) return;
+  if (invite.hidden || prompting) return;
   if (!installPrompt && ios) { guide.showModal(); return; }
   const prompt = installPrompt;
   installPrompt = undefined;
+  prompting = true;
   reflectInstallation();
   try {
     await prompt.prompt();
@@ -45,12 +47,14 @@ async function requestInstallation() {
       dismissInvite();
     }
   } catch {
-    installPrompt = prompt;
+    // O evento é de utilização única; um novo evento do navegador pode já estar pendente.
     window.dispatchEvent(new CustomEvent('kamby:feedback', {detail:{
       copy:'Não foi possível abrir a instalação. Tenta novamente.', tone:'error'
     }}));
+  } finally {
+    prompting = false;
+    reflectInstallation();
   }
-  reflectInstallation();
 }
 
 window.addEventListener('beforeinstallprompt', event => {
@@ -76,7 +80,7 @@ window.addEventListener('appinstalled', () => {
 reflectInstallation();
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(error => {
+  navigator.serviceWorker.register('./sw.js', {scope:'./', updateViaCache:'none'}).catch(error => {
     console.warn('Kamby: não foi possível preparar o acesso offline.', error);
   });
 }
